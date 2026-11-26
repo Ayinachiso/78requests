@@ -5,6 +5,7 @@ import PasswordEye from '../../components/PasswordEye.jsx'
 
 const passwordRules = [
   { label: 'At least 12 characters', test: (value) => value.length >= 12 },
+  { label: 'No more than 128 characters', test: (value) => value.length > 0 && value.length <= 128 },
   { label: 'An upper and a lower case letter', test: (value) => /[a-z]/.test(value) && /[A-Z]/.test(value) },
   { label: 'A number and a symbol', test: (value) => /\d/.test(value) && /[^A-Za-z0-9]/.test(value) },
 ]
@@ -34,7 +35,7 @@ function AccountSetup({ account, onComplete }) {
         temporaryPassword: account.temporaryPassword,
         newPassword: password,
       })
-      onComplete({ ...account, setupToken: result.setupToken || account.setupToken })
+      onComplete({ ...account, setupToken: result.setupToken || account.setupToken, requiresTwoStepSetup: result.requiresTwoStepSetup })
     } catch (submitError) {
       setError(submitError.message || 'We could not save your password. Try again.')
     } finally {
@@ -48,7 +49,7 @@ function AccountSetup({ account, onComplete }) {
         <Brand className="setup-brand" />
         <section className="setup-card password-setup-card" aria-labelledby="setup-title">
           <h1 id="setup-title">Choose a new password</h1>
-          <p className="setup-description">This replaces the temporary password IT sent you. {account.role === 'employee' ? 'You can add a code from your phone for extra security.' : 'You’ll use it with a code from your phone every time you sign in.'}</p>
+          <p className="setup-description">This replaces the temporary password from IT. You’ll use the new password the next time you sign in.</p>
           <form className="setup-form" onSubmit={handleSubmit} noValidate>
             <label className="reference-label" htmlFor="new-password">New password</label>
             <div className="reference-password">

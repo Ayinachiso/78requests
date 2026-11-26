@@ -36,7 +36,8 @@ export function Metric({ label, value, note, tint = tokens.mintSoft, icon = '↗
 
 const statusPalette = {
   Approved: [tokens.mintSoft, tokens.teal], Paid: [tokens.mintSoft, tokens.teal], Completed: [tokens.mintSoft, tokens.teal], Active: [tokens.mintSoft, tokens.teal],
-  Pending: [tokens.warnBg, tokens.warnText], 'Pending approval': [tokens.warnBg, tokens.warnText], 'Awaiting Payment': [tokens.warnBg, tokens.warnText], 'In review': [tokens.warnBg, tokens.warnText],
+  Pending: [tokens.warnBg, tokens.warnText], 'Pending approval': [tokens.warnBg, tokens.warnText], 'Awaiting Payment': [tokens.warnBg, tokens.warnText], 'In review': [tokens.warnBg, tokens.warnText], 'Waiting for receipt': [tokens.warnBg, tokens.warnText], 'Check receipt': [tokens.warnBg, tokens.warnText], 'Ready to pay': ['var(--status-muted-bg)', 'var(--status-muted-fg)'],
+  'Refund due': [tokens.errorBg, tokens.errorText], 'Sent back': [tokens.warnBg, tokens.warnText],
   Rejected: [tokens.errorBg, tokens.errorText], Failed: [tokens.errorBg, tokens.errorText], Suspended: [tokens.errorBg, tokens.errorText],
   Draft: ['#F0F0EE', tokens.muted], Invited: ['#EAEAF2', tokens.muted],
 }

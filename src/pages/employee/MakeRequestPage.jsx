@@ -1,27 +1,40 @@
 import { useState } from 'react'
-import { Button, Field, Notice, PageTitle, Surface } from '../../components/ProcurementUI.jsx'
-import { tokens } from '../../styles/tokens.js'
+import { Button, Field } from '../../components/ProcurementUI.jsx'
 
-const categories=['IT equipment','Software','Travel','Office supplies','Maintenance','Other']
-function MakeRequestPage({ onNavigate }) {
-  const [step,setStep]=useState(1)
-  const [values,setValues]=useState({item:'',category:categories[0],amount:'',vendor:'',neededBy:'',reason:''})
-  const [errors,setErrors]=useState({})
+const requestTypes=[
+  {name:'Procurement',description:'Buy something for work. The money is paid back into your own Bank78 account.',tag:'Pays the requester',meta:'Depends on category and amount'},
+  {name:'Chain of command',description:'Set up or change who reports to whom, for example for a new product team.',tag:'Recorded as approved',meta:'3 approvers'},
+  {name:'Bank account opening',description:'Open a company bank account. The people you choose must approve it first.',tag:'Recorded as approved',meta:'3 approvers'},
+  {name:'Delegation of authority',description:'Let someone approve on your behalf for a set time.',tag:'Recorded as approved',meta:'2 approvers'},
+]
+const categories=['Stationery','Maintenance','IT equipment','Software','Events & travel','Other']
+function MakeRequestPage({ onNavigate, role = 'employee' }) {
+  const [type,setType]=useState('')
+  const [values,setValues]=useState({item:'',category:'Stationery',amount:'',reason:''})
   const [submitted,setSubmitted]=useState(false)
-  const change=(key)=>(event)=>setValues((current)=>({...current,[key]:event.target.value}))
-  function continueForm(event){event.preventDefault();const nextErrors={};if(step===1&&!values.item.trim())nextErrors.item='Add the item or service you need.';if(step===1&&(!values.amount||Number(values.amount)<=0))nextErrors.amount='Enter an amount greater than zero.';if(step===2&&!values.reason.trim())nextErrors.reason='Explain why this purchase is needed.';setErrors(nextErrors);if(Object.keys(nextErrors).length)return;if(step<3){setStep(step+1);return}setSubmitted(true)}
-  return <>
-    <PageTitle eyebrow={<button type="button" onClick={()=>onNavigate('employee','requests')} style={{padding:0,border:0,background:'transparent',color:tokens.muted,cursor:'pointer'}}>My requests / New request</button>} title="Make a request" description="Share what you need and why. Your request will follow your team’s approval path." />
-    {submitted ? <Surface style={{maxWidth:700,margin:'30px auto',padding:32,textAlign:'center'}}><span style={{width:60,height:60,display:'grid',placeItems:'center',margin:'0 auto 16px',borderRadius:20,background:tokens.mint,fontSize:28}}>✓</span><h2 style={{margin:0,font:'700 23px Sora,sans-serif'}}>Request submitted</h2><p style={{maxWidth:430,margin:'9px auto 22px',color:tokens.muted,font:'400 13px/1.6 Inter,sans-serif'}}>Your request is in the approval queue. You can track its progress from My requests.</p><div style={{display:'flex',justifyContent:'center',gap:9,flexWrap:'wrap'}}><Button onClick={()=>onNavigate('employee','requests')}>View my requests</Button><Button variant="secondary" onClick={()=>{setSubmitted(false);setStep(1);setValues({item:'',category:categories[0],amount:'',vendor:'',neededBy:'',reason:''})}}>Create another</Button></div></Surface> : <div className="workspace-grid-two" style={{display:'grid',gridTemplateColumns:'minmax(0,1.5fr) minmax(260px,.7fr)',gap:16,alignItems:'start'}}>
-      <Surface as="form" onSubmit={continueForm}>
-        <div style={{display:'flex',gap:7,marginBottom:22}}>{['Item & cost','Why you need it','Review'].map((label,index)=><div key={label} style={{flex:1,paddingBottom:9,borderBottom:`3px solid ${step===index+1?tokens.teal:index+1<step?tokens.mint:tokens.line}`,color:step===index+1?tokens.ink:tokens.muted,font:'600 11px Inter,sans-serif'}}><span style={{marginRight:6}}>{index+1<step?'✓':index+1}</span>{label}</div>)}</div>
-        {step===1&&<div style={{display:'grid',gap:15}}><Field label="What do you need?" placeholder="e.g. USB-C docking station" value={values.item} onChange={change('item')} error={errors.item} /><div className="workspace-grid-two" style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:12}}><Field as="select" label="Category" value={values.category} onChange={change('category')} options={categories} /><Field label="Estimated amount (₦)" type="number" min="1" inputMode="decimal" placeholder="0.00" value={values.amount} onChange={change('amount')} error={errors.amount} /></div><div className="workspace-grid-two" style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:12}}><Field label="Suggested supplier" placeholder="Supplier name (optional)" value={values.vendor} onChange={change('vendor')} /><Field as="select" label="When do you need it?" value={values.neededBy} onChange={change('neededBy')} options={[{value:'',label:'Choose a timeframe'},{value:'This week',label:'This week'},{value:'This month',label:'This month'},{value:'No rush',label:'No rush'}]} /></div></div>}
-        {step===2&&<div style={{display:'grid',gap:15}}><Field as="textarea" label="Why is this purchase needed?" placeholder="Describe the work this will support and what happens if it is delayed." value={values.reason} onChange={change('reason')} error={errors.reason} style={{minHeight:130,padding:'12px 13px',resize:'vertical'}} /><Notice>Include enough detail for your approver to understand the need. You can add a quote or receipt after submitting.</Notice></div>}
-        {step===3&&<div style={{display:'grid',gap:9}}>{[['Item',values.item],['Category',values.category],['Estimated amount',`₦${Number(values.amount||0).toLocaleString('en-NG')}`],['Supplier',values.vendor||'Not specified'],['Needed by',values.neededBy||'No date selected'],['Reason',values.reason]].map(([label,value])=><div key={label} style={{display:'grid',gridTemplateColumns:'140px 1fr',gap:12,padding:'12px 0',borderBottom:`1px solid ${tokens.line}`}}><span style={{color:tokens.muted,fontSize:12}}>{label}</span><b style={{font:'500 12px/1.5 Inter,sans-serif'}}>{value}</b></div>)}</div>}
-        <div style={{display:'flex',justifyContent:'space-between',gap:10,marginTop:24}}><Button variant="secondary" type="button" disabled={step===1} onClick={()=>setStep(step-1)}>Back</Button><Button type="submit">{step===3?'Submit request':'Continue'}</Button></div>
-      </Surface>
-      <div style={{display:'grid',gap:14}}><Surface style={{background:tokens.mintSoft,borderColor:tokens.mintSoft}}><h2 style={{margin:'0 0 7px',font:'700 16px Sora,sans-serif'}}>What happens next?</h2><ol style={{display:'grid',gap:11,paddingLeft:18,margin:'12px 0 0',color:tokens.muted,font:'400 12px/1.5 Inter,sans-serif'}}><li>Your manager reviews the request.</li><li>Finance checks the approved amount.</li><li>We’ll update you as each step is complete.</li></ol></Surface><Surface><h2 style={{margin:'0 0 8px',font:'700 15px Sora,sans-serif'}}>Before you submit</h2><p style={{margin:0,color:tokens.muted,font:'400 12px/1.6 Inter,sans-serif'}}>Use the expected total including tax and delivery. Your final amount may be updated when you add a supplier quote.</p></Surface></div>
-    </div>}
-  </>
+  const [error,setError]=useState('')
+  const update=(key)=>(event)=>setValues((v)=>({...v,[key]:event.target.value}))
+  const close=()=>onNavigate(role,'home')
+  const send=(event)=>{event.preventDefault();if(!values.item.trim()||!values.amount||Number(values.amount)<=0||!values.reason.trim()){setError('Add the item, amount, and a short reason to continue.');return}setError('');setSubmitted(true)}
+  return <div className="employee-drawer-backdrop" role="presentation" onMouseDown={(event)=>{if(event.target===event.currentTarget)close()}}>
+    <aside className="employee-request-drawer" role="dialog" aria-modal="true" aria-label={submitted?'Request submitted':type?'Make a request':'What kind of request?'}>
+      <div className="employee-drawer-heading"><div><h2>{submitted?'Request sent':type?'Make a request':'What kind of request?'}</h2>{!type&&!submitted&&<p>The type decides the form and who approves.</p>}</div><button type="button" className="employee-drawer-close" aria-label="Close" onClick={close}>×</button></div>
+      {!type&&!submitted&&<div className="employee-type-cards">{requestTypes.map((item)=><button key={item.name} type="button" onClick={()=>setType(item.name)} className="employee-type-card"><b>{item.name}</b><span>{item.description}</span><span className="employee-type-card-meta"><strong>● {item.tag}</strong><span>{item.meta}</span></span></button>)}</div>}
+      {type==='Procurement'&&!submitted&&<form onSubmit={send} className="employee-request-form">
+        <div className="employee-request-type-row"><span className="employee-type-pill">Procurement</span><Button type="button" variant="secondary" onClick={()=>setType('')}>Change type</Button></div>
+        <Field label="What do you need?" placeholder="e.g. Laptop charger" value={values.item} onChange={update('item')}/>
+        <div className="employee-form-pair"><Field as="select" label="Category" value={values.category} onChange={update('category')} options={categories}/><Field label="Amount (₦)" type="number" min="1" placeholder="0" value={values.amount} onChange={update('amount')}/></div>
+        <Field as="textarea" label="Why do you need it?" value={values.reason} onChange={update('reason')} style={{minHeight:64,padding:12,resize:'vertical'}}/>
+        <div><label className="employee-upload-button">⇧ <span>Add a quote</span><input type="file" accept=".pdf,.jpg,.jpeg,.png"/></label><span className="employee-optional">Optional</span></div>
+        <section className="employee-route-section"><h3>Where it goes</h3><div className="employee-approval-route"><div><i>1</i><span><b>Chidi Eze</b><small>Team Lead</small></span></div><div><i>✓</i><span><b>Finance Officer</b><small>Pays from Bank78</small></span></div></div></section>
+        <div className="employee-account-note">♙ &nbsp; Paid only to you, into your own Bank78 account •••• 2291. Not to a team lead or anyone else.</div>
+        <p className="employee-policy-note">For {values.category}, requests over ₦100,000 also go to the Staff Engineer and Head of Engineering.</p>
+        {error&&<p role="alert" className="employee-form-error">{error}</p>}
+        <Button type="submit" className="employee-submit-button">➤ &nbsp; Send request</Button>
+      </form>}
+      {type&&type!=='Procurement'&&!submitted&&<div className="employee-request-placeholder"><p>The {type.toLowerCase()} request form is ready for the demo flow.</p><Button onClick={()=>setSubmitted(true)}>Continue</Button><Button variant="secondary" onClick={()=>setType('')}>Choose another type</Button></div>}
+      {submitted&&<div className="employee-request-success"><span>✓</span><h3>Your request is on its way</h3><p>This demo request is ready for the approval flow. You can follow its progress from Requests.</p><Button onClick={()=>onNavigate(role,role==='approver'?'my-requests':role==='finance'?'own-requests':'requests')}>View requests</Button></div>}
+    </aside>
+  </div>
 }
 export default MakeRequestPage

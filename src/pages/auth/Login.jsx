@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { requestPasswordReset, signIn } from '../../services/authApi.js'
+import { signIn } from '../../services/authApi.js'
 import { Brand } from '../../components/Brand.jsx'
 import PasswordEye from '../../components/PasswordEye.jsx'
 import authTeamOne from '../../assets/images/auth-team.jpg'
@@ -39,19 +39,17 @@ export function PromoPanel() {
   )
 }
 
-function Login({ onSetupRequired, onTwoStepRequired, onSignedIn, variant = 'admin' }) {
+function Login({ onSetupRequired, onInvitePasswordReset, onTwoStepRequired, onSignedIn, onForgotPassword, variant = 'admin' }) {
   const isEmployee = variant === 'employee'
-  const [email, setEmail] = useState(isEmployee ? 'adaeze.okafor@bank78.co' : 'sade.ogunleye@bank78.co')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
 
   async function handleSubmit(event) {
     event.preventDefault()
     setError('')
-    setNotice('')
     const normalizedEmail = email.trim()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setError('Enter a valid work email address.')
@@ -67,10 +65,12 @@ function Login({ onSetupRequired, onTwoStepRequired, onSignedIn, variant = 'admi
       const result = await signIn(normalizedEmail, password)
       if (result.requiresAccountSetup || result.requiresPasswordSetup) {
         onSetupRequired({ email: normalizedEmail, temporaryPassword: password, setupToken: result.setupToken, role: variant })
+      } else if (result.requiresInvitePasswordReset) {
+        onInvitePasswordReset?.({ email: normalizedEmail, role: result.role })
       } else if (result.requiresTwoStepVerification) {
         onTwoStepRequired({ email: normalizedEmail, challengeToken: result.challengeToken, role: variant })
       } else {
-        onSignedIn(normalizedEmail)
+        onSignedIn(normalizedEmail, result.user?.roles?.[0])
       }
     } catch (submitError) {
       setError(submitError.message || 'We could not sign you in. Try again.')
@@ -81,21 +81,8 @@ function Login({ onSetupRequired, onTwoStepRequired, onSignedIn, variant = 'admi
 
   async function handleForgotPassword() {
     setError('')
-    setNotice('')
     const normalizedEmail = email.trim()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      setError('Enter your company email first.')
-      return
-    }
-    setBusy(true)
-    try {
-      await requestPasswordReset(normalizedEmail)
-      setNotice('If an account exists for this email, password reset instructions will be sent.')
-    } catch (requestError) {
-      setError(requestError.message || 'We could not request a password reset. Try again.')
-    } finally {
-      setBusy(false)
-    }
+    onForgotPassword?.(normalizedEmail)
   }
 
   return (
@@ -104,7 +91,8 @@ function Login({ onSetupRequired, onTwoStepRequired, onSignedIn, variant = 'admi
         <Brand />
         <section className="signin-panel" aria-labelledby="signin-title">
           <h1 id="signin-title">Sign in</h1>
-          <p className="auth-subtitle">{isEmployee ? 'Use the email and temporary password from your invitation.' : 'Use the email and password IT sent you.'}</p>
+          <p className="auth-subtitle">Use one of the demo emails below and any password to open a dashboard.</p>
+          <p className="auth-demo-accounts">Preview access: superadmin@company.com (Super Admin) · admin@company.com (Admin) · employee@company.com · approver@company.com · finance@company.com (any password)</p>
           <form className="reference-form signin-form" onSubmit={handleSubmit} noValidate>
             <label className="reference-label" htmlFor="email">Company email</label>
             <input className="reference-input" id="email" type="email" autoComplete="username" autoFocus placeholder="name@company.com" value={email} onChange={(event) => setEmail(event.target.value)} disabled={busy} />
@@ -115,7 +103,6 @@ function Login({ onSetupRequired, onTwoStepRequired, onSignedIn, variant = 'admi
               <button className="reference-eye" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)} disabled={busy}><PasswordEye visible={showPassword} /></button>
             </div>
             <button className="password-forgot" type="button" onClick={handleForgotPassword} disabled={busy}>Forgot password?</button>
-            <p className="reference-notice" role="status">{notice}</p>
             <p className="reference-error" role="alert">{error}</p>
             <button className="reference-submit signin-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Continue'}</button>
           </form>

@@ -1,6 +1,6 @@
 # Procurement Workspace Frontend
 
-This repository contains the React frontend prototype for the 78 Requests procurement product. It includes role-based screen flows for Super Admin, Employee, Approver, and Finance Officer, plus invitation-based sign-in, first-time account setup, password creation, and two-step verification. Dashboard records and actions are still prototype data; authentication has a configurable API adapter and development-only demo flows.
+This repository contains the React frontend for the 78 Requests procurement product. It includes role-based screen flows for Super Admin, Employee, Approver, and Finance Officer. Sign-in, current-user lookup, first-login password changes, invitation acceptance, and Super Admin user listing/invitations connect to the ASP.NET Core API. Other procurement dashboards and actions still use sample data until their API endpoints are available.
 
 The product is intended to become a Progressive Web App (PWA), so users can install it from a supported browser and launch it from a home screen. PWA support has not been configured yet; this README records the intended direction.
 
@@ -24,7 +24,7 @@ Vite prints the local development URL in the terminal. The server supports hot u
 
 ### Connect to the local API
 
-The backend API runs at `http://localhost:8080` when started with Docker. After you have access to the backend repo, clone it and follow its “Run it with Docker” instructions. You need Docker Desktop and Git; you do not need to install .NET or PostgreSQL separately. Copy this frontend repo's `.env.example` to `.env.local` and keep `VITE_API_BASE_URL=http://localhost:8080`. In the backend repo's own `.env`, set `FRONTEND_ORIGIN` to the exact frontend origin Vite prints (for example `http://localhost:5173`). These settings belong in separate repositories. Restart Vite after changing `.env.local`, and never commit `.env` or `.env.local` files.
+The backend API runs at `http://localhost:8080` when started with Docker. After you have access to the backend repo, clone it and follow its “Run it with Docker” instructions. You need Docker Desktop and Git; you do not need to install .NET or PostgreSQL separately. Copy this frontend repo's `.env.example` to `.env.local` and keep `VITE_API_BASE_URL=http://localhost:8080`. In the backend repo's own `.env`, set `FRONTEND_ORIGIN` to the exact frontend origin Vite prints (for example `http://localhost:5173`). These settings belong in separate repositories. Restart Vite after changing `.env.local`, and never commit `.env` or `.env.local` files. The frontend currently uses `/api/auth/login`, `/api/auth/me`, `/api/auth/change-password`, `/api/auth/accept-invitation`, and the implemented user/role/lookup/settings endpoints documented in the backend guide.
 
 ## Useful commands
 
@@ -75,7 +75,7 @@ cd "$HOME\Desktop\78requests"
 Clone the repository once, then install its dependencies:
 
 ```sh
-git clone https://github.com/ayinachisonweze/78requests.git
+git clone https://github.com/Ayinachiso/78requests.git
 cd 78requests
 npm install
 ```
@@ -161,11 +161,11 @@ docs/
 
 The screens are grouped by product phase/role under `src/pages/`. Reusable controls and the responsive workspace shell live in `src/components/`; cross-page role widgets live in `src/pages/shared/`. Choose a preview role from the “View as” menu in the desktop header. Role routes use hash URLs, for example `#/employee/make-request` and `#/finance/payments`. Authentication begins at `#/auth/sign-in`; invitation, password, and verification steps follow from the sign-in response.
 
-The workspace includes a persisted light/dark theme switch, collapsible desktop navigation, a first-visit Super Admin guide, mobile bottom navigation, and screen-level sample flows. A persistent prototype notice explains that dashboard values are not live and payment actions do not transfer funds. Backend notes cover the product-wide UI, C# DTO considerations, security rules, and outstanding PRD decisions in [`docs/backend-handoff.md`](docs/backend-handoff.md). Authentication requests are in `src/services/authApi.js`; dashboard integration scaffolds are also in `src/services/`. The auth paths in `.env.example` are defaults only and must be confirmed against the backend team's Swagger/OpenAPI contract.
+The workspace includes a persisted light/dark theme switch, collapsible desktop navigation, mobile bottom navigation, and screen-level sample flows. The first-visit Super Admin tour is paused for later. Backend notes cover the product-wide UI, C# DTO considerations, security rules, and remaining integration work in [`docs/backend-handoff.md`](docs/backend-handoff.md). Authentication requests are in `src/services/authApi.js`; current user-management endpoints are in `src/services/managementApi.js`. The active route values in `.env.example` match the backend integration guide.
 
 ### Authentication preview
 
-The shared authentication flow lives in `src/pages/auth/`, with the API adapter at `src/services/authApi.js` and endpoint settings in `.env.example`. It supports invitation account setup, password rules, authenticator enrollment and sign-in verification, password reset requests, and sign-out. The backend should issue an HTTP-only session cookie; the frontend does not persist production passwords or tokens. `npm run dev` enables demo-only local flows; these are excluded from production builds. Demo names and behavior are sample content, not real credentials or working production accounts.
+The shared authentication flow lives in `src/pages/auth/`, with the API adapter at `src/services/authApi.js` and endpoint settings in `.env.example`. The API returns a 15-minute bearer token; the frontend keeps it in memory and sends it as an `Authorization` header. It supports sign-in, first-login password change, invitation acceptance, and current-user lookup. The current API does not yet provide logout/revocation, password reset, or MFA endpoints; the UI reports these as unavailable instead of calling assumed routes. Development demo flows run only when `VITE_API_BASE_URL` is empty; production builds never use demo accounts. Demo names and behavior are sample content, not real credentials or working production accounts.
 
 Vite's `index.html` at the repository root is the browser document that loads `src/main.jsx` and provides the `#root` element where React renders. App screens and UI are written in JSX.
 
@@ -200,9 +200,9 @@ The manifest, service worker, and platform icons are browser-facing assets/confi
 
 ## Current prototype pieces
 
-- `src/pages/superadmin_dashboard/` contains the five current dashboard views.
+- `src/pages/superadmin_dashboard/` contains the five current dashboard views; the user list and invitation actions use the API, while other pages remain sample-data prototypes.
 - `src/components/` holds shared controls and the dashboard layout/tour.
 - `src/data/superAdminDemoData.js` contains mock records only; it is not an API cache or source of truth.
-- `src/services/` contains unconnected integration scaffolding. Do not wire production behavior until the backend publishes the reviewed OpenAPI contract.
+- `src/services/authApi.js` and `src/services/managementApi.js` connect the API operations listed above. `src/services/procurementWorkflowApi.js` and `src/services/superAdminDashboardApi.js` are scaffolding for backend areas whose endpoints are not implemented yet.
 
-The role screens are interaction prototypes. Before production, connect them to the reviewed API contract and replace every sample record with loading, empty, error/retry, and success states. Authentication, uploads, approvals, notifications, payouts, and audit data must use backend-authoritative flows described in the handoff guide.
+The procurement request, approval, finance, notifications, audit, and most dashboard screens are still interaction prototypes. Replace their sample records and placeholder actions as corresponding backend endpoints become available. Backend authorization and workflow state remain authoritative; frontend route visibility is not a security boundary.
