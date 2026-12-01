@@ -1,6 +1,6 @@
 # Procurement Workspace Frontend
 
-This repository contains the React frontend for the 78 Requests procurement product. It includes role-based screen flows for Super Admin, Employee, Approver, and Finance Officer. Sign-in, current-user lookup, first-login password changes, invitation acceptance, and Super Admin user listing/invitations connect to the ASP.NET Core API. Other procurement dashboards and actions still use sample data until their API endpoints are available.
+This repository contains the React frontend for the 78 Requests procurement product. Authentication and workspace data come from the ASP.NET Core API; there are no demo login identities, password bypasses, or seeded dashboard rows in the frontend. If the backend has no records yet, the screens show empty states. Request, approval, finance, notification, user, role/permission, settings, audit, availability, invitation, and Super Admin handover flows use API routes.
 
 The product is intended to become a Progressive Web App (PWA), so users can install it from a supported browser and launch it from a home screen. PWA support has not been configured yet; this README records the intended direction.
 
@@ -24,7 +24,17 @@ Vite prints the local development URL in the terminal. The server supports hot u
 
 ### Connect to the local API
 
-The backend API runs at `http://localhost:8080` when started with Docker. After you have access to the backend repo, clone it and follow its “Run it with Docker” instructions. You need Docker Desktop and Git; you do not need to install .NET or PostgreSQL separately. Copy this frontend repo's `.env.example` to `.env.local` and keep `VITE_API_BASE_URL=http://localhost:8080`. In the backend repo's own `.env`, set `FRONTEND_ORIGIN` to the exact frontend origin Vite prints (for example `http://localhost:5173`). These settings belong in separate repositories. Restart Vite after changing `.env.local`, and never commit `.env` or `.env.local` files. The frontend currently uses `/api/auth/login`, `/api/auth/me`, `/api/auth/change-password`, `/api/auth/accept-invitation`, and the implemented user/role/lookup/settings endpoints documented in the backend guide.
+The backend API runs at `http://localhost:8080` when started with Docker. After you have access to the backend repo, clone it and follow its “Run it with Docker” instructions. You need Docker Desktop and Git; you do not need to install .NET or PostgreSQL separately. Copy this frontend repo's `.env.example` to `.env.local` and keep `VITE_API_BASE_URL=http://localhost:8080`. During local development, Vite forwards `/api` calls to that address so the browser does not depend on CORS or whether you opened the frontend through `localhost` or `127.0.0.1`. In the backend repo's own `.env`, keep `FRONTEND_ORIGIN` set to the exact frontend origin Vite prints (for example `http://localhost:5173`) for links and any direct browser access. These settings belong in separate repositories. Restart Vite after changing `.env.local`, and never commit `.env` or `.env.local` files.
+
+## Real account sign-in and onboarding
+
+There is no public sign-up page or built-in demo login. `admin@company.com` and the other `@company.com` preview accounts are not real backend accounts and will not sign in.
+
+1. On the backend's first startup, it creates the initial **Super Admin** using `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` from the backend repository's `.env`. Use those exact credentials. Changing these values later does not replace the seeded user in an existing database.
+2. The Super Admin signs in at the frontend. If the API returns `mustChangePassword: true`, choose a new password (12–128 characters, uppercase and lowercase letters, a number, and a symbol). The current API keeps the access token valid after the change; the frontend continues into the workspace.
+3. The Super Admin creates other staff accounts and sends invitations. The invitee opens the one-time email link, chooses their password on the accept-invitation page, then signs in with their work email and password.
+
+The API currently does not provide public signup, password-reset, or MFA endpoints. The forgot-password screen explains that reset is unavailable; it does not pretend to send an email. The API's current guide restricts creating users and sending invitations to the Super Admin. Check the backend guide/Scalar before expecting an Admin role to provision accounts.
 
 ## Useful commands
 
@@ -34,6 +44,10 @@ npm run build    # Create a production build in dist/
 npm run preview  # Preview the production build locally
 npm run lint     # Run Oxlint
 ```
+
+## Hosting
+
+The frontend is configured to deploy to GitHub Pages from the `main` branch. Follow [the hosting guide](docs/hosting.md) to enable Pages and coordinate the production CORS origin with the backend team. The UI can be hosted while the API is still local, but sign-in and API-backed screens become usable only after the backend has a public HTTPS address.
 
 ## Git and team workflow
 
@@ -144,7 +158,7 @@ src/
 │   ├── icons/              # SVG and other icon assets
 │   └── videos/             # Video assets imported by the app
 ├── components/             # Reusable UI components
-├── data/                   # Temporary sample content and navigation config
+├── data/                   # Navigation and onboarding configuration
 ├── pages/
 │   ├── auth/                # Sign-in and invitation setup flow
 │   ├── superadmin_dashboard/ # Super Admin pages
@@ -159,13 +173,13 @@ docs/
 .env.example                 # Public API origin placeholder
 ```
 
-The screens are grouped by product phase/role under `src/pages/`. Reusable controls and the responsive workspace shell live in `src/components/`; cross-page role widgets live in `src/pages/shared/`. Choose a preview role from the “View as” menu in the desktop header. Role routes use hash URLs, for example `#/employee/make-request` and `#/finance/payments`. Authentication begins at `#/auth/sign-in`; invitation, password, and verification steps follow from the sign-in response.
+The screens are grouped by product phase/role under `src/pages/`. Reusable controls and the responsive workspace shell live in `src/components/`; cross-page role widgets live in `src/pages/shared/`. After sign-in, the app selects the dashboard from the API user's role. Role routes use hash URLs, for example `#/employee/make-request` and `#/finance/payments`. Authentication begins at `#/auth/sign-in`; invitation and first-password steps use the API flow.
 
-The workspace includes a persisted light/dark theme switch, collapsible desktop navigation, mobile bottom navigation, and screen-level sample flows. The first-visit Super Admin tour is paused for later. Backend notes cover the product-wide UI, C# DTO considerations, security rules, and remaining integration work in [`docs/backend-handoff.md`](docs/backend-handoff.md). Authentication requests are in `src/services/authApi.js`; current user-management endpoints are in `src/services/managementApi.js`. The active route values in `.env.example` match the backend integration guide.
+The workspace includes a persisted light/dark theme switch, collapsible desktop navigation, mobile bottom navigation, and API-backed role screens with loading, error, and empty states. The first-visit Super Admin tour is paused for later. Backend notes cover the C# API integration boundary in [`docs/backend-handoff.md`](docs/backend-handoff.md). Authentication requests are in `src/services/authApi.js`; management endpoints are in `src/services/managementApi.js`; workflow requests are in `src/services/workflowApi.js`.
 
-### Authentication preview
+### API authentication
 
-The shared authentication flow lives in `src/pages/auth/`, with the API adapter at `src/services/authApi.js` and endpoint settings in `.env.example`. The API returns a 15-minute bearer token; the frontend keeps it in memory and sends it as an `Authorization` header. It supports sign-in, first-login password change, invitation acceptance, and current-user lookup. The current API does not yet provide logout/revocation, password reset, or MFA endpoints; the UI reports these as unavailable instead of calling assumed routes. Development demo flows run only when `VITE_API_BASE_URL` is empty; production builds never use demo accounts. Demo names and behavior are sample content, not real credentials or working production accounts.
+The shared authentication flow lives in `src/pages/auth/`, with the API adapter at `src/services/authApi.js`. The backend seeds the initial Super Admin from its own `.env`; there is no public signup endpoint. That Super Admin signs in with the seeded Bank 78 email and temporary password, changes the password, then creates staff accounts and sends invitations. Other staff accept the one-time invitation link and choose their own password. Sign-in uses `POST /api/auth/login`, then `GET /api/auth/me`; short-lived access and refresh tokens stay in memory and rotate through the refresh endpoint. Password reset and MFA are not implemented in the backend API yet, so the UI states that clearly rather than simulating a successful flow. `@company.com` demo credentials do not work.
 
 Vite's `index.html` at the repository root is the browser document that loads `src/main.jsx` and provides the `#root` element where React renders. App screens and UI are written in JSX.
 
@@ -198,11 +212,10 @@ The manifest, service worker, and platform icons are browser-facing assets/confi
 - Keep `public/` for files that need a fixed public URL and should be copied as-is, such as the favicon. The favicon can be referenced from `index.html` as `/favicon.svg`.
 - Use clear, descriptive component and file names so both contributors can find and reuse the same UI.
 
-## Current prototype pieces
+## API-backed screens
 
-- `src/pages/superadmin_dashboard/` contains the five current dashboard views; the user list and invitation actions use the API, while other pages remain sample-data prototypes.
-- `src/components/` holds shared controls and the dashboard layout/tour.
-- `src/data/superAdminDemoData.js` contains mock records only; it is not an API cache or source of truth.
-- `src/services/authApi.js` and `src/services/managementApi.js` connect the API operations listed above. `src/services/procurementWorkflowApi.js` and `src/services/superAdminDashboardApi.js` are scaffolding for backend areas whose endpoints are not implemented yet.
+- `src/pages/` contains the Super Admin, Admin, Employee, Approver, and Finance screens. Lists and metrics use API responses; empty API results render empty states instead of fixture rows.
+- `src/services/authApi.js`, `src/services/managementApi.js`, `src/services/auditApi.js`, and `src/services/workflowApi.js` hold the API adapters.
+- The request form loads active categories from `GET /api/request-categories?active=true`. Both Procurement and General requests require a category because the backend uses it to select the approval rules.
 
-The procurement request, approval, finance, notifications, audit, and most dashboard screens are still interaction prototypes. Replace their sample records and placeholder actions as corresponding backend endpoints become available. Backend authorization and workflow state remain authoritative; frontend route visibility is not a security boundary.
+The backend remains authoritative for permissions, request visibility, approval routing, payments, and audit records. Frontend route visibility is not a security boundary. Requests can still fail when a category has no matching approval rule or the employee's role lacks the required permission; the UI displays the API error in those cases.

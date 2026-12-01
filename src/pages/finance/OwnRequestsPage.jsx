@@ -1,23 +1,26 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Button, ChoiceChip, PageTitle, SearchInput, StatusPill, Surface } from '../../components/ProcurementUI.jsx'
+import { workflowApi } from '../../services/workflowApi.js'
+import { useApiResource, apiItems } from '../../services/useApiResource.js'
+import { requestMoney, requestReference, requestStatus, requestTitle } from '../../services/requestPresentation.js'
 
-const requests=[
-  {id:'RQ-BA-0001',item:'Operations account, Lagos office',type:'Bank account opening',detail:'Operations account',status:'Pending',next:'With Kunle Adeyemi'},
-  {id:'PR-FIN-0009',item:'Second monitor for reconciliations',type:'Procurement',detail:'IT equipment · ₦180,000',status:'Pending',next:'With Ifeoma Nwosu'},
-  {id:'PR-FIN-0008',item:'Excel training, 2 days',type:'Procurement',detail:'Events & travel · ₦120,000',status:'Approved',next:'With Finance'},
-  {id:'PR-FIN-0006',item:'Calculator and desk organiser',type:'Procurement',detail:'Stationery · ₦28,000',status:'Paid',next:'Receipt done'},
-]
-const states=['All','Pending','Needs you','Approved','Rejected','Cancelled']
-const kinds=['All types','Procurement','Chain of command','Bank account opening','Delegation of authority']
-function OwnRequestsPage({ onNavigate }) {
-  const [filter,setFilter]=useState('All'),[kind,setKind]=useState('All types'),[search,setSearch]=useState('')
-  const shown=requests.filter((item)=>filter==='All'||item.status===filter).filter((item)=>kind==='All types'||item.type===kind).filter((item)=>`${item.item} ${item.id} ${item.detail}`.toLowerCase().includes(search.toLowerCase()))
+const states = ['All', 'Draft', 'InReview', 'AwaitingPayment', 'AwaitingReconciliation', 'Completed', 'Returned', 'Rejected', 'Cancelled']
+function OwnRequestsPage({ onNavigate, onSelectRequest, currentUser }) {
+  const [filter, setFilter] = useState('All')
+  const [search, setSearch] = useState('')
+  const result = useApiResource(() => workflowApi.requests({ requesterId: currentUser?.id, page: 1, pageSize: 100 }), [currentUser?.id])
+  const requests = apiItems(result.data)
+  const shown = useMemo(() => requests.filter((item) => filter === 'All' || item.status === filter).filter((item) => `${requestReference(item)} ${requestTitle(item)} ${item.requestType || ''} ${item.category?.name || item.category || ''}`.toLowerCase().includes(search.toLowerCase())), [requests, filter, search])
+  const count = (status) => requests.filter((item) => status.includes(item.status)).length
+  const cards = [['All requests', requests.length, 'All', '☷'], ['Pending', count(['Draft', 'InReview', 'AwaitingPayment']), 'InReview', '◷'], ['Needs you', count(['Returned']), 'Returned', '♧'], ['Approved', count(['AwaitingPayment', 'AwaitingReconciliation', 'Completed']), 'AwaitingPayment', '✓']]
   return <>
-    <PageTitle title="Requests" description="Everything you’ve asked for, and where it is now." actions={<Button onClick={()=>onNavigate('finance','make-request')} icon="＋">Make a request</Button>}/>
-    <div className="workspace-grid-four finance-metrics finance-page-metrics"><button type="button" className={`finance-count-card ${filter==='All'?'is-selected':''}`} onClick={()=>setFilter('All')}><span className="finance-count-icon">☷</span><span>All requests</span><b>4</b></button><button type="button" className="finance-count-card" onClick={()=>setFilter('Pending')}><span className="finance-count-icon">◷</span><span>Pending</span><b>2</b></button><button type="button" className="finance-count-card" onClick={()=>setFilter('Needs you')}><span className="finance-count-icon">♧</span><span>Needs you</span><b>0</b></button><button type="button" className="finance-count-card" onClick={()=>setFilter('Approved')}><span className="finance-count-icon">✓</span><span>Approved</span><b>2</b></button></div>
-    <Surface className="finance-list-surface"><div className="finance-filter-row"><SearchInput value={search} onChange={setSearch} placeholder="Search your requests"/><div className="finance-chip-scroll">{states.map((item)=><ChoiceChip key={item} active={filter===item} onClick={()=>setFilter(item)}>{item}</ChoiceChip>)}</div></div><div className="finance-chip-scroll finance-type-filters">{kinds.map((item)=><ChoiceChip key={item} active={kind===item} onClick={()=>setKind(item)}>{item}</ChoiceChip>)}</div>
-      <div className="finance-list">{shown.map((item)=><button type="button" key={item.id} className="finance-payment-row" onClick={()=>onNavigate('finance','breakdown')}><span className="finance-row-copy"><b>{item.item}</b><span><i>{item.type}</i>{item.id} · {item.detail}</span></span><span className="finance-row-status"><StatusPill>{item.status}</StatusPill><small>{item.next}</small></span><span className="finance-arrow">→</span></button>)}</div>
-      {!shown.length&&<p className="finance-empty-state">No requests match these filters.</p>}
+    <PageTitle title="Requests" description="Your requests and their latest API status." actions={<Button onClick={() => onNavigate('finance', 'make-request')} icon="＋">Make a request</Button>} />
+    <div className="workspace-grid-four finance-metrics finance-page-metrics">{cards.map(([label, value, state, icon]) => <button key={label} type="button" className={`finance-count-card ${filter === state ? 'is-selected' : ''}`} onClick={() => setFilter(state)}><span className="finance-count-icon">{icon}</span><span>{label}</span><b>{value}</b></button>)}</div>
+    <Surface className="finance-list-surface"><div className="finance-filter-row"><SearchInput value={search} onChange={setSearch} placeholder="Search your requests"/><div className="finance-chip-scroll">{states.map((item) => <ChoiceChip key={item} active={filter === item} onClick={() => setFilter(item)}>{requestStatus({ status: item })}</ChoiceChip>)}</div></div>
+      {result.error && <p role="alert" className="finance-empty-state">{result.error}</p>}
+      {result.loading && <p className="finance-empty-state">Loading requests from the API…</p>}
+      {!result.loading && !result.error && shown.length > 0 && <div className="finance-list">{shown.map((item) => <button type="button" key={item.id} className="finance-payment-row" onClick={() => { onSelectRequest?.(item); onNavigate('finance', 'request-detail') }}><span className="finance-row-copy"><b>{requestTitle(item)}</b><span><i>{item.requestType || '—'}</i>{requestReference(item)} · {item.category?.name || item.category || ''} {requestMoney(item)}</span></span><span className="finance-row-status"><StatusPill>{requestStatus(item)}</StatusPill></span><span className="finance-arrow">→</span></button>)}</div>}
+      {!result.loading && !result.error && shown.length === 0 && <p className="finance-empty-state">No requests match this filter.</p>}
     </Surface>
   </>
 }

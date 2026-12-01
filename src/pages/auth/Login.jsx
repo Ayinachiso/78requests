@@ -39,7 +39,7 @@ export function PromoPanel() {
   )
 }
 
-function Login({ onSetupRequired, onInvitePasswordReset, onTwoStepRequired, onSignedIn, onForgotPassword, variant = 'admin' }) {
+function Login({ onSetupRequired, onSignedIn, onForgotPassword, variant = 'admin' }) {
   const isEmployee = variant === 'employee'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -65,12 +65,8 @@ function Login({ onSetupRequired, onInvitePasswordReset, onTwoStepRequired, onSi
       const result = await signIn(normalizedEmail, password)
       if (result.requiresAccountSetup || result.requiresPasswordSetup) {
         onSetupRequired({ email: normalizedEmail, temporaryPassword: password, setupToken: result.setupToken, role: variant })
-      } else if (result.requiresInvitePasswordReset) {
-        onInvitePasswordReset?.({ email: normalizedEmail, role: result.role })
-      } else if (result.requiresTwoStepVerification) {
-        onTwoStepRequired({ email: normalizedEmail, challengeToken: result.challengeToken, role: variant })
       } else {
-        onSignedIn(normalizedEmail, result.user?.roles?.[0])
+        onSignedIn(normalizedEmail, result.user?.roles?.[0], result.user)
       }
     } catch (submitError) {
       setError(submitError.message || 'We could not sign you in. Try again.')
@@ -91,11 +87,10 @@ function Login({ onSetupRequired, onInvitePasswordReset, onTwoStepRequired, onSi
         <Brand />
         <section className="signin-panel" aria-labelledby="signin-title">
           <h1 id="signin-title">Sign in</h1>
-          <p className="auth-subtitle">Use one of the demo emails below and any password to open a dashboard.</p>
-          <p className="auth-demo-accounts">Preview access: superadmin@company.com (Super Admin) · admin@company.com (Admin) · employee@company.com · approver@company.com · finance@company.com (any password)</p>
+          <p className="auth-subtitle">Sign in with the Bank 78 work email and password provided to you.</p>
           <form className="reference-form signin-form" onSubmit={handleSubmit} noValidate>
             <label className="reference-label" htmlFor="email">Company email</label>
-            <input className="reference-input" id="email" type="email" autoComplete="username" autoFocus placeholder="name@company.com" value={email} onChange={(event) => setEmail(event.target.value)} disabled={busy} />
+            <input className="reference-input" id="email" type="email" autoComplete="username" autoFocus placeholder="name@bank78.co" value={email} onChange={(event) => setEmail(event.target.value)} disabled={busy} />
 
             <label className="reference-label password-caption" htmlFor="password">Password</label>
             <div className="reference-password">
@@ -106,7 +101,7 @@ function Login({ onSetupRequired, onInvitePasswordReset, onTwoStepRequired, onSi
             <p className="reference-error" role="alert">{error}</p>
             <button className="reference-submit signin-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Continue'}</button>
           </form>
-          <p className="reference-help">{isEmployee ? 'No invitation yet? Ask your admin.' : "Don't have them yet? Ask IT."}</p>
+          <p className="reference-help">{isEmployee ? 'No invitation yet? Ask your administrator.' : 'Accounts are created by your Super Admin. Contact them if you need access.'}</p>
         </section>
       </div>
       <PromoPanel />

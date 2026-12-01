@@ -7,6 +7,7 @@ import UsersPage from './pages/superadmin_dashboard/UsersPage.jsx'
 import RolesPage from './pages/superadmin_dashboard/RolesPage.jsx'
 import AuditLogPage from './pages/superadmin_dashboard/AuditLogPage.jsx'
 import RequestsPage from './pages/superadmin_dashboard/RequestsPage.jsx'
+import SettingsPage from './pages/superadmin_dashboard/SettingsPage.jsx'
 import AdminHomePage from './pages/admin_dashboard/OverviewPage.jsx'
 import EmployeeHomePage from './pages/employee/EmployeeHomePage.jsx'
 import EmployeeRequestsPage from './pages/employee/EmployeeRequestsPage.jsx'
@@ -30,26 +31,14 @@ import ReceiptCheckPage from './pages/finance/ReceiptCheckPage.jsx'
 import Login from './pages/auth/Login.jsx'
 import SetupIntro from './pages/auth/SetupIntro.jsx'
 import AccountSetup from './pages/auth/AccountSetup.jsx'
-import TwoStepSetup from './pages/auth/TwoStepSetup.jsx'
-import TwoStepChallenge from './pages/auth/TwoStepChallenge.jsx'
 import AcceptInvitation from './pages/auth/AcceptInvitation.jsx'
 import ForgotPassword from './pages/auth/ForgotPassword.jsx'
 import ResetPassword from './pages/auth/ResetPassword.jsx'
-import InvitePasswordNotice from './pages/auth/InvitePasswordNotice.jsx'
-import { completeDemoInvitePasswordReset, getSession, signOut } from './services/authApi.js'
+import { getSession, signOut } from './services/authApi.js'
 import { getAccessToken, isApiConfigured } from './services/apiClient.js'
 import './styles/auth.css'
 
-function productRole(role, email = '') {
-  const previewRoles = {
-    'superadmin@company.com': 'superadmin',
-    'admin@company.com': 'admin',
-    'employee@company.com': 'employee',
-    'approver@company.com': 'approver',
-    'finance@company.com': 'finance',
-  }
-  const previewRole = previewRoles[email.toLowerCase()]
-  if (previewRole) return previewRole
+function productRole(role) {
   const roleNames = (Array.isArray(role) ? role : [role]).map((item) => String(item || '').toLowerCase().replace(/[^a-z]/g, ''))
   if (roleNames.some((item) => item.includes('superadmin'))) return 'superadmin'
   if (roleNames.some((item) => item === 'admin' || item.includes('companyadmin') || item.includes('hradmin'))) return 'admin'
@@ -62,16 +51,17 @@ function productRole(role, email = '') {
 function App() {
   const [route, setRoute] = useState(() => normalizeRoute(window.location.hash || '#/auth/sign-in'))
   const [message, setMessage] = useState('')
+  const [inviteRequestKey, setInviteRequestKey] = useState(0)
   const [authVariant, setAuthVariant] = useState(() => route.role === 'employee' ? 'employee' : 'admin')
   const [authTargetRole, setAuthTargetRole] = useState(() => route.role === 'auth' ? 'superadmin' : route.role)
   const [authStep, setAuthStep] = useState('login')
-  const [resetEmail, setResetEmail] = useState('')
   const [setupAccount, setSetupAccount] = useState(null)
-  const [adminInvite, setAdminInvite] = useState(null)
-  const [challenge, setChallenge] = useState(null)
   const [signedInEmail, setSignedInEmail] = useState('')
+  const [currentUser, setCurrentUser] = useState(null)
+  const [selectedRequestId, setSelectedRequestId] = useState('')
   const [selectedFinancePayment, setSelectedFinancePayment] = useState(null)
-  const [invitationPath, setInvitationPath] = useState(() => window.location.pathname.replace(/\/$/, '') === '/accept-invitation')
+  const [invitationPath, setInvitationPath] = useState(() => window.location.pathname.replace(/\/$/, '').endsWith('/accept-invitation'))
+  const [passwordResetLink, setPasswordResetLink] = useState(() => window.location.pathname.replace(/\/$/, '').endsWith('/reset-password'))
 
   const navigate = useCallback((role, page) => {
     if (page === undefined) { page = role; role = 'superadmin' }
@@ -90,8 +80,8 @@ function App() {
   useEffect(() => {
     const expireSession = () => {
       setSignedInEmail('')
+      setCurrentUser(null)
       setSetupAccount(null)
-      setChallenge(null)
       setAuthStep('login')
       navigate('auth', 'sign-in')
     }
@@ -110,26 +100,29 @@ function App() {
     let active = true
     getSession().then((user) => {
       if (!active || !user?.email) return
-      const nextRole = productRole(user.role, user.email)
+      const nextRole = productRole(user.role)
       setSignedInEmail(user.email)
+      setCurrentUser(user)
       setAuthTargetRole(nextRole)
-      if (normalizeRoute(window.location.hash).role === 'auth' && !['forgot-password', 'reset-password'].includes(normalizeRoute(window.location.hash).page) && !adminInvite) {
+      if (normalizeRoute(window.location.hash).role === 'auth' && !['forgot-password', 'reset-password'].includes(normalizeRoute(window.location.hash).page)) {
         navigate(nextRole, nextRole === 'superadmin' ? 'overview' : 'home')
       }
     })
     return () => { active = false }
-  }, [adminInvite, invitationPath, navigate, route.role])
+  }, [invitationPath, navigate, route.role])
 
-  const action = (label) => setMessage(`${label} is a prototype action and is not connected to a backend endpoint yet.`)
   const adminNavigate = (page) => navigate('superadmin', page)
+  const requestInvite = (role = 'superadmin') => {
+    setInviteRequestKey((key) => key + 1)
+    navigate(role, role === 'admin' ? 'people' : 'users')
+  }
 
-  const enterWorkspace = (email, role) => {
-    const nextRole = productRole(role, email)
+  const enterWorkspace = (email, role, user = null) => {
+    const nextRole = productRole(role)
     setSignedInEmail(email)
+    setCurrentUser(user)
     setAuthTargetRole(nextRole)
     setSetupAccount(null)
-    setAdminInvite(null)
-    setChallenge(null)
     setAuthStep('login')
     navigate(nextRole, nextRole === 'superadmin' ? 'overview' : 'home')
   }
@@ -142,7 +135,6 @@ function App() {
     }
     setAuthStep('login')
     setSetupAccount(null)
-    setChallenge(null)
     navigate('auth', 'sign-in')
   }
   const handleSetupRequired = (account) => {
@@ -150,18 +142,10 @@ function App() {
     setAuthStep('intro')
     navigate('auth', 'sign-in')
   }
-  const handleInvitePasswordReset = ({ email, role }) => {
-    setAdminInvite({ email, role: role || 'admin' })
-    setAuthStep('invite-email')
-    navigate('auth', 'sign-in')
-  }
-
   const loginProps = {
-    onForgotPassword: (email = '') => { setResetEmail(email); setAuthStep('forgot'); navigate('auth', 'forgot-password') },
+    onForgotPassword: () => { setAuthStep('forgot'); navigate('auth', 'forgot-password') },
     onSetupRequired: handleSetupRequired,
-    onInvitePasswordReset: handleInvitePasswordReset,
-    onTwoStepRequired: (nextChallenge) => setChallenge({ ...nextChallenge, returnRole: authTargetRole }),
-    onSignedIn: (email, role) => enterWorkspace(email, role || authTargetRole),
+    onSignedIn: (email, role, user) => enterWorkspace(email, role || authTargetRole, user),
   }
   const loginScreen = <Login key={`login-${route.role}-${authVariant}`} {...loginProps} variant={authVariant} />
 
@@ -173,75 +157,85 @@ function App() {
     }} />
   }
 
+  if (passwordResetLink) {
+    const params = new URLSearchParams(window.location.search)
+    return <ResetPassword userId={params.get('uid')} token={params.get('token')} onComplete={() => {
+      window.history.replaceState(null, '', '/')
+      setPasswordResetLink(false)
+      setAuthStep('login')
+      navigate('auth', 'sign-in')
+    }} />
+  }
+
   if (isApiConfigured() && route.role !== 'auth' && !getAccessToken() && !signedInEmail) return loginScreen
 
   if (route.role === 'auth') {
-    if (authStep === 'forgot') return <ForgotPassword initialEmail={resetEmail} onBack={() => { setAuthStep('login'); navigate('auth', 'sign-in') }} onContinue={(email) => { setResetEmail(email); setAuthStep('reset'); navigate('auth', 'reset-password') }} />
-    if (authStep === 'invite-email' && adminInvite) return <InvitePasswordNotice email={adminInvite.email} onReset={() => setAuthStep('invite-reset')} onBack={() => { setAdminInvite(null); setAuthStep('login'); navigate('auth', 'sign-in') }} />
-    if (authStep === 'invite-reset' && adminInvite) return <ResetPassword email={adminInvite.email} mode="invitation" completionLabel={`Open ${adminInvite.role === 'employee' ? 'Employee' : adminInvite.role === 'approver' ? 'Approver' : adminInvite.role === 'finance' ? 'Finance' : 'Admin'} dashboard`} onComplete={() => {
-      completeDemoInvitePasswordReset(adminInvite.email)
-      enterWorkspace(adminInvite.email, adminInvite.role)
-    }} />
-    if (authStep === 'reset') return <ResetPassword email={resetEmail} onComplete={() => { setAuthStep('login'); navigate('auth', 'sign-in') }} onBack={() => { setAuthStep('forgot'); navigate('auth', 'forgot-password') }} />
+    if (authStep === 'forgot') return <ForgotPassword onBack={() => { setAuthStep('login'); navigate('auth', 'sign-in') }} />
     if (setupAccount && authStep === 'intro') {
       return <SetupIntro role={setupAccount.role} onContinue={() => setAuthStep('password')} onBack={() => { setSetupAccount(null); setAuthStep('login') }} />
     }
     if (setupAccount && authStep === 'password') {
       return <AccountSetup account={setupAccount} onComplete={(account) => {
-        if (account.requiresTwoStepSetup) {
-          setSetupAccount(account)
-          setAuthStep('two-step')
+        if (account.reauthenticate) {
+          setSetupAccount(null)
+          setAuthStep('login')
+          setAuthVariant(account.returnRole === 'employee' ? 'employee' : 'admin')
+          setMessage('Password saved. Sign in with your new password to continue.')
+          navigate('auth', 'sign-in')
           return
         }
         enterWorkspace(account.email, account.returnRole || account.role)
       }} />
     }
-    if (setupAccount && authStep === 'two-step') {
-      return <TwoStepSetup account={setupAccount} onComplete={(email) => enterWorkspace(email, setupAccount.returnRole || setupAccount.role)} />
-    }
-    if (challenge) {
-      return <TwoStepChallenge challenge={challenge} onComplete={(email) => enterWorkspace(email, challenge.returnRole || challenge.role)} />
-    }
     return <Login {...loginProps} variant={authVariant} />
   }
 
-  const roleProps = { onNavigate: navigate, onAction: action, onSelectPayment: setSelectedFinancePayment }
+  const roleProps = { onNavigate: navigate, onSelectPayment: setSelectedFinancePayment, onSelectRequest: (request) => setSelectedRequestId(request?.id || request?.requestId || ''), selectedRequestId, currentUser }
   const pages = {
     admin: {
-      home: <AdminHomePage onNavigate={navigate} />,
-      people: <UsersPage />,
-      workflow: <RolesPage onAction={action} scope="admin" />,
+      home: <AdminHomePage onNavigate={navigate} onInvite={() => requestInvite('admin')} currentUser={currentUser} />,
+      people: <UsersPage scope="admin" inviteRequestKey={inviteRequestKey} />,
+          workflow: <RolesPage scope="admin" />,
+      settings: <SettingsPage scope="admin" />,
     },
     superadmin: {
-      overview: <OverviewPage onNavigate={adminNavigate} onAction={action} />,
-      users: <UsersPage onNavigate={adminNavigate} onAction={action} />,
-      roles: <RolesPage onNavigate={adminNavigate} onAction={action} />,
-      requests: <RequestsPage onNavigate={adminNavigate} onAction={action} />,
-      audit: <AuditLogPage onNavigate={adminNavigate} onAction={action} />,
+      // Wrap the callback so React's click event is not mistaken for a role name.
+      overview: <OverviewPage onNavigate={adminNavigate} onInvite={() => requestInvite('superadmin')} currentUser={currentUser} />,
+      users: <UsersPage onNavigate={adminNavigate} inviteRequestKey={inviteRequestKey} />,
+      roles: <RolesPage onNavigate={adminNavigate} />,
+      requests: <RequestsPage onNavigate={adminNavigate} />,
+      audit: <AuditLogPage onNavigate={adminNavigate} />,
+      settings: <SettingsPage />,
     },
     employee: {
       home: <EmployeeHomePage {...roleProps} />,
+      approvals: <ApprovalsPage {...roleProps} role="employee" />,
+      'review-request': <ReviewRequestPage {...roleProps} requestId={selectedRequestId} role="employee" />,
       requests: <EmployeeRequestsPage {...roleProps} />,
       'make-request': <MakeRequestPage {...roleProps} />,
-      'request-detail': <RequestDetailPage {...roleProps} />,
-      receipt: <ReceiptPage {...roleProps} />,
+      'request-detail': <RequestDetailPage {...roleProps} requestId={selectedRequestId} />,
+      receipt: <ReceiptPage {...roleProps} requestId={selectedRequestId} />,
       updates: <EmployeeUpdatesPage {...roleProps} />,
     },
     approver: {
       home: <ApproverHomePage {...roleProps} />,
-      approvals: <ApprovalsPage {...roleProps} />,
-      'review-request': <ReviewRequestPage {...roleProps} />,
+      approvals: <ApprovalsPage {...roleProps} role="approver" />,
+      'review-request': <ReviewRequestPage {...roleProps} requestId={selectedRequestId} role="approver" />,
       'make-request': <MakeRequestPage {...roleProps} role="approver" />,
       'my-requests': <MyRequestsPage {...roleProps} />,
+      'request-detail': <RequestDetailPage {...roleProps} requestId={selectedRequestId} role="approver" />,
       updates: <ApproverUpdatesPage {...roleProps} />,
     },
     finance: {
       home: <FinanceHomePage {...roleProps} />,
+      approvals: <ApprovalsPage {...roleProps} role="finance" />,
+      'review-request': <ReviewRequestPage {...roleProps} requestId={selectedRequestId} role="finance" />,
       payments: <PaymentsPage {...roleProps} />,
       'pay-out': <PayOutPage {...roleProps} payment={selectedFinancePayment} />,
       'after-payment': <AfterPaymentPage {...roleProps} payment={selectedFinancePayment} />,
       breakdown: <PaymentBreakdownPage {...roleProps} />,
       'own-requests': <OwnRequestsPage {...roleProps} />,
+      'request-detail': <RequestDetailPage {...roleProps} requestId={selectedRequestId} role="finance" />,
       updates: <FinanceUpdatesPage {...roleProps} />,
       'receipt-check': <ReceiptCheckPage {...roleProps} payment={selectedFinancePayment} />,
       'make-request': <MakeRequestPage {...roleProps} role="finance" />,
@@ -260,9 +254,10 @@ function App() {
   return <>
     <ProcurementLayout
       role={route.role}
+      currentUser={currentUser}
+      onSelectRequest={roleProps.onSelectRequest}
       activePage={route.page}
       onNavigate={navigate}
-      onRoleChange={(role) => navigate(role, role === 'superadmin' ? 'overview' : 'home')}
       onOpenAuth={handleOpenAuth}
     >{content}</ProcurementLayout>
     {message && <div role="status" aria-live="polite" style={{ position:'fixed', zIndex:30, right:16, bottom:'max(16px,env(safe-area-inset-bottom))', maxWidth:'min(420px,calc(100vw - 32px))', padding:'13px 16px', borderRadius:15, background:'#141414', color:'#fff', boxShadow:'0 18px 50px rgba(0,0,0,.22)', font:'500 12px/1.5 Inter,sans-serif' }}>{message}</div>}

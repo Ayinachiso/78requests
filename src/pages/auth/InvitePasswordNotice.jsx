@@ -8,7 +8,6 @@ function InvitePasswordNotice({ email, onReset, onBack }) {
       <h1 id="invite-notice-title">Check your email</h1>
       <p className="auth-subtitle">We’ve sent a password reset link to <strong>{email}</strong>. Reset your password to finish signing in.</p>
       <button className="reference-submit" type="button" onClick={onReset}>Reset</button>
-      <p className="auth-demo-note">Demo: select Reset to open the page from your invitation email.</p>
       <button className="auth-secondary-link" type="button" onClick={onBack}>Back to sign in</button>
     </section>
   </main>

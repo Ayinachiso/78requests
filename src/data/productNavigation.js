@@ -3,6 +3,7 @@ export const roleNavigation = {
     { id: 'home', label: 'Home', icon: 'home' },
     { id: 'people', label: 'People', icon: 'users', badge: '4' },
     { id: 'workflow', label: 'Roles & workflow', icon: 'roles' },
+    { id: 'settings', label: 'Settings', icon: 'audit' },
   ],
   superadmin: [
     { id: 'overview', label: 'Overview', icon: 'home' },
@@ -10,6 +11,7 @@ export const roleNavigation = {
     { id: 'roles', label: 'Roles & workflow', icon: 'roles' },
     { id: 'requests', label: 'Requests', icon: 'send' },
     { id: 'audit', label: 'Audit log', icon: 'audit' },
+    { id: 'settings', label: 'Settings', icon: 'audit' },
   ],
   employee: [
     { id: 'home', label: 'Home', icon: 'home' },
@@ -35,9 +37,9 @@ export const roleLabels = { superadmin: 'Super Admin', admin: 'Admin', employee:
 
 export const authScreens = ['setup', 'password', 'verification', 'sign-in', 'forgot-password', 'reset-password']
 export const extraRolePages = {
-  employee: ['request-detail', 'receipt'],
+  employee: ['request-detail', 'receipt', 'review-request'],
   approver: ['review-request', 'my-requests', 'make-request'],
-  finance: ['pay-out', 'after-payment', 'own-requests', 'receipt-check', 'make-request'],
+  finance: ['pay-out', 'after-payment', 'own-requests', 'receipt-check', 'make-request', 'review-request'],
 }
 
 export function normalizeRoute(hash) {
@@ -46,7 +48,7 @@ export function normalizeRoute(hash) {
   if (authScreens.includes(path.replace('auth/', ''))) return { role: 'auth', page: path.replace('auth/', '') }
   const [role, page] = path.split('/')
   const landingPages = { superadmin: 'overview', admin: 'home', employee: 'home', approver: 'home', finance: 'home' }
-  const valid = roleNavigation[role]?.some((item) => item.id === page) || extraRolePages[role]?.includes(page)
+  const valid = roleNavigation[role]?.some((item) => item.id === page) || extraRolePages[role]?.includes(page) || (page === 'approvals' && ['employee', 'finance'].includes(role))
   return valid ? { role, page } : { role: landingPages[role] ? role : 'superadmin', page: landingPages[role] || 'overview' }
 }
 

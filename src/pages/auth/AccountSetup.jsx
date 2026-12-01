@@ -31,11 +31,10 @@ function AccountSetup({ account, onComplete }) {
     setBusy(true)
     try {
       const result = await setPassword({
-        email: account.email,
         temporaryPassword: account.temporaryPassword,
         newPassword: password,
       })
-      onComplete({ ...account, setupToken: result.setupToken || account.setupToken, requiresTwoStepSetup: result.requiresTwoStepSetup })
+      onComplete({ ...account, ...result, setupToken: result.setupToken || account.setupToken, requiresTwoStepSetup: result.requiresTwoStepSetup })
     } catch (submitError) {
       setError(submitError.message || 'We could not save your password. Try again.')
     } finally {

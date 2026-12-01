@@ -9,9 +9,12 @@ function withQuery(path, values = {}) {
   return suffix ? `${path}?${suffix}` : path
 }
 
+// Admin screens use these endpoints for onboarding, access changes, and workflow setup.
+// The API remains the source of truth for permissions and whether a change needs approval.
 export const managementApi = {
   listUsers: (filters = {}) => apiRequest(withQuery('/api/users', filters)),
   getUser: (id) => apiRequest(`/api/users/${encodeURIComponent(id)}`),
+  // Position selects the default role; roleId is optional when the Super Admin wants to override it.
   createUser: (body) => apiRequest('/api/users', { method: 'POST', body }),
   updateUser: (id, body) => apiRequest(`/api/users/${encodeURIComponent(id)}`, { method: 'PUT', body }),
   resendInvitation: (id) => apiRequest(`/api/users/${encodeURIComponent(id)}/resend-invitation`, { method: 'POST' }),
@@ -19,11 +22,38 @@ export const managementApi = {
   reactivateUser: (id, reason) => apiRequest(`/api/users/${encodeURIComponent(id)}/reactivate`, { method: 'POST', body: { reason } }),
   deactivateUser: (id, reason) => apiRequest(`/api/users/${encodeURIComponent(id)}/deactivate`, { method: 'POST', body: { reason } }),
   listUserRoles: (id) => apiRequest(`/api/users/${encodeURIComponent(id)}/roles`),
+  // The backend checks role permissions and department scope before applying this change.
   assignUserRole: (id, body) => apiRequest(`/api/users/${encodeURIComponent(id)}/roles`, { method: 'POST', body }),
   removeUserRole: (id, roleId) => apiRequest(`/api/users/${encodeURIComponent(id)}/roles/${encodeURIComponent(roleId)}`, { method: 'DELETE' }),
   listRoles: () => apiRequest('/api/roles'),
+  listPermissions: () => apiRequest('/api/permissions'),
+  createRole: (body) => apiRequest('/api/roles', { method: 'POST', body }),
+  updateRolePermissions: (id, body) => apiRequest(`/api/roles/${encodeURIComponent(id)}/permissions`, { method: 'PUT', body }),
   listDepartments: () => apiRequest('/api/departments'),
   listPositions: () => apiRequest('/api/positions'),
   getInvitationSettings: () => apiRequest('/api/settings/invitations'),
   updateInvitationSettings: (body) => apiRequest('/api/settings/invitations', { method: 'PUT', body }),
+  listSettings: () => apiRequest('/api/settings'),
+  updateSetting: (key, body) => apiRequest(`/api/settings/${encodeURIComponent(key)}`, { method: 'PUT', body }),
+  listRequestCategories: (active) => apiRequest(withQuery('/api/admin/request-categories', { active })),
+  listApprovalRules: (filters = {}) => apiRequest(withQuery('/api/admin/approval-rules', filters)),
+  createApprovalRule: (body) => apiRequest('/api/admin/approval-rules', { method: 'POST', body }),
+  updateApprovalRule: (id, body) => apiRequest(`/api/admin/approval-rules/${encodeURIComponent(id)}`, { method: 'PUT', body }),
+  previewApprovalRoute: (filters = {}) => apiRequest(withQuery('/api/admin/approval-rules/preview', filters)),
+  getDepartmentApprovalHierarchy: (id) => apiRequest(`/api/admin/departments/${encodeURIComponent(id)}/approval-hierarchy`),
+  updateDepartmentApprovalHierarchy: (id, body) => apiRequest(`/api/admin/departments/${encodeURIComponent(id)}/approval-hierarchy`, { method: 'PUT', body }),
+  listDelegations: () => apiRequest('/api/approvers/delegations'),
+  createDelegation: (body) => apiRequest('/api/approvers/delegations', { method: 'POST', body }),
+  endDelegation: (id) => apiRequest(`/api/approvers/delegations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { end: true } }),
+  getMyAvailability: () => apiRequest('/api/auth/me/availability'),
+  updateMyAvailability: (body) => apiRequest('/api/auth/me/availability', { method: 'PUT', body }),
+  clearMyAvailability: () => apiRequest('/api/auth/me/availability', { method: 'DELETE' }),
+  getUserAvailability: (id) => apiRequest(`/api/users/${encodeURIComponent(id)}/availability`),
+  updateUserAvailability: (id, body) => apiRequest(`/api/users/${encodeURIComponent(id)}/availability`, { method: 'PUT', body }),
+  clearUserAvailability: (id) => apiRequest(`/api/users/${encodeURIComponent(id)}/availability`, { method: 'DELETE' }),
+  getHandover: () => apiRequest('/api/super-admin/handover'),
+  startHandover: (body) => apiRequest('/api/super-admin/handover', { method: 'POST', body }),
+  approveHandover: (id, body = {}) => apiRequest(`/api/super-admin/handover/${encodeURIComponent(id)}/approve`, { method: 'POST', body }),
+  rejectHandover: (id, body) => apiRequest(`/api/super-admin/handover/${encodeURIComponent(id)}/reject`, { method: 'POST', body }),
+  cancelHandover: (id, body = {}) => apiRequest(`/api/super-admin/handover/${encodeURIComponent(id)}/cancel`, { method: 'POST', body }),
 }

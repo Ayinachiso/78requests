@@ -1,9 +1,16 @@
-import { DataTable, PageTitle, StatusPill, Surface } from '../../components/ProcurementUI.jsx'
-import { requestRows } from '../../data/roleDemoData.js'
+import { PageTitle, StatusPill, Surface } from '../../components/ProcurementUI.jsx'
+import { workflowApi } from '../../services/workflowApi.js'
+import { useApiResource, apiItems } from '../../services/useApiResource.js'
+import { requestMoney, requestReference, requestStatus, requestTitle } from '../../services/requestPresentation.js'
 
-function MyRequestsPage({ onNavigate }) {
-  const mine=requestRows.filter((row)=>row.requester==='Adaeze Okafor')
-  const columns=[{key:'id',label:'Request',nowrap:true},{key:'item',label:'Item'},{key:'amount',label:'Amount',nowrap:true},{key:'date',label:'Submitted',nowrap:true},{key:'status',label:'Status',render:(row)=><StatusPill>{row.status}</StatusPill>}]
-  return <><PageTitle title="My requests" description="Track requests you have submitted as an employee."/><Surface><DataTable columns={columns} rows={mine} onRowClick={()=>onNavigate('approver','review-request')}/></Surface></>
+function MyRequestsPage({ onNavigate, onSelectRequest, currentUser }) {
+  const result = useApiResource(() => workflowApi.requests({ requesterId: currentUser?.id, page: 1, pageSize: 100 }), [currentUser?.id])
+  const rows = apiItems(result.data)
+  return <><PageTitle title="My requests" description="Requests submitted from your account."/><Surface>
+    {result.loading && <p>Loading requests from the API…</p>}
+    {result.error && <p role="alert">{result.error}</p>}
+    {!result.loading && !result.error && rows.length === 0 && <p>No requests have been submitted from your account yet.</p>}
+    {rows.map((row) => <button type="button" key={row.id} className="finance-payment-row" onClick={() => { onSelectRequest?.(row); onNavigate('approver', 'request-detail') }}><span className="finance-row-copy"><b>{requestTitle(row)}</b><span>{requestReference(row)} · {row.requestType || ''} · {requestMoney(row)}</span></span><StatusPill>{requestStatus(row)}</StatusPill></button>)}
+  </Surface></>
 }
 export default MyRequestsPage

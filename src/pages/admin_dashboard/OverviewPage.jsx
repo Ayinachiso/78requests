@@ -1,58 +1,94 @@
+import { useEffect, useState } from 'react'
 import PageHeader from '../../components/PageHeader.jsx'
 import Panel from '../../components/Panel.jsx'
 import MetricCard from '../../components/MetricCard.jsx'
-import Icon from '../../components/Icon.jsx'
 import { dashboardStyles as styles } from '../../styles/dashboardStyles.js'
-import { people } from '../../data/superAdminDemoData.js'
+import { managementApi } from '../../services/managementApi.js'
+import { auditApi } from '../../services/auditApi.js'
+import { isApiConfigured } from '../../services/apiClient.js'
 
-const activeCount = people.filter((person) => person.status === 'Active').length
-const waitingCount = people.filter((person) => ['Created', 'Invited'].includes(person.status)).length
-const suspendedCount = people.filter((person) => person.status === 'Suspended').length
+function OverviewPage({ onNavigate, onInvite, currentUser }) {
+  const [people, setPeople] = useState([])
+  const [activity, setActivity] = useState([])
+  const [totalCount, setTotalCount] = useState(0)
+  const [counts, setCounts] = useState({ active: null, waiting: null, suspended: null })
+  const [loading, setLoading] = useState(isApiConfigured())
+  const [peopleError, setPeopleError] = useState('')
+  const [activityError, setActivityError] = useState('')
 
-function OverviewPage({ onNavigate }) {
-  const go = (page) => onNavigate('admin', page)
+  useEffect(() => {
+    if (!isApiConfigured()) { setLoading(false); return undefined }
+    let active = true
+    Promise.allSettled([
+      managementApi.listUsers({ page: 1, pageSize: 100 }),
+      ...['Active', 'Created', 'Invited', 'Suspended'].map((status) => managementApi.listUsers({ status, page: 1, pageSize: 1 })),
+      auditApi.list({ page: 1, pageSize: 5 }),
+    ]).then(([usersResult, activeResult, createdResult, invitedResult, suspendedResult, auditResult]) => {
+      if (!active) return
+      if (usersResult.status === 'fulfilled') {
+        const result = usersResult.value
+        setPeople(Array.isArray(result?.items) ? result.items : Array.isArray(result) ? result : [])
+        setTotalCount(result?.totalCount ?? result?.items?.length ?? result?.length ?? 0)
+        setPeopleError('')
+      } else setPeopleError(usersResult.reason?.message || 'Team information could not be loaded.')
+      if (activeResult.status === 'fulfilled') setCounts((current) => ({ ...current, active: activeResult.value?.totalCount ?? activeResult.value?.items?.length ?? 0 }))
+      if (createdResult.status === 'fulfilled' && invitedResult.status === 'fulfilled') setCounts((current) => ({ ...current, waiting: (createdResult.value?.totalCount ?? createdResult.value?.items?.length ?? 0) + (invitedResult.value?.totalCount ?? invitedResult.value?.items?.length ?? 0) }))
+      if (suspendedResult.status === 'fulfilled') setCounts((current) => ({ ...current, suspended: suspendedResult.value?.totalCount ?? suspendedResult.value?.items?.length ?? 0 }))
+      if (auditResult.status === 'fulfilled') {
+        setActivity(Array.isArray(auditResult.value?.items) ? auditResult.value.items : [])
+        setActivityError('')
+      } else setActivityError(auditResult.reason?.message || 'Activity could not be loaded.')
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [currentUser?.id])
+
+  const followUps = people.filter((person) => ['Created', 'Invited', 'Suspended'].includes(person.status)).slice(0, 4)
+  const name = currentUser?.fullName || currentUser?.name || currentUser?.email || ''
 
   return <>
     <PageHeader
       eyebrow="Admin · People and access"
-      title="Your team, ready to work"
+      title={name ? `Good morning, ${name.split(' ')[0]}` : 'People and access'}
       description="Onboard people, keep roles up to date, and make sure requests reach the right approvers."
-      actions={<button type="button" onClick={() => go('people')} style={styles.button}><Icon name="plus" size={17} />Manage team</button>}
+      actions={<button type="button" onClick={onInvite} style={styles.button}>Invite team member</button>}
     />
 
+    {peopleError && <p role="alert" style={{ margin: '0 0 14px', color: 'var(--error-text)', fontSize: 13 }}>{peopleError}</p>}
     <div className="workspace-grid-four admin-metrics" style={{ ...styles.gridFour, marginBottom: 18 }}>
-      <MetricCard label="Everyone" value={people.length} icon="users" onClick={() => go('people')} />
-      <MetricCard label="Active" value={activeCount} icon="check" onClick={() => go('people')} tint="var(--status-ok-bg)" />
-      <MetricCard label="Waiting to join" value={waitingCount} icon="activity" onClick={() => go('people')} tint="var(--status-warn-bg)" />
-      <MetricCard label="Suspended" value={suspendedCount} icon="lock" onClick={() => go('people')} tint="var(--status-muted-bg)" />
+      <MetricCard label="Everyone" value={loading ? '—' : totalCount} icon="users" onClick={() => onNavigate('admin', 'people')} />
+      <MetricCard label="Active" value={loading || counts.active === null ? '—' : counts.active} icon="check" onClick={() => onNavigate('admin', 'people')} tint="var(--status-ok-bg)" />
+      <MetricCard label="Waiting to join" value={loading || counts.waiting === null ? '—' : counts.waiting} icon="activity" onClick={() => onNavigate('admin', 'people')} tint="var(--status-warn-bg)" />
+      <MetricCard label="Suspended" value={loading || counts.suspended === null ? '—' : counts.suspended} icon="lock" onClick={() => onNavigate('admin', 'people')} tint="var(--status-muted-bg)" />
     </div>
 
     <div className="admin-dashboard-grid">
       <Panel className="admin-focus-panel">
         <div className="admin-panel-heading">
           <div><h2>People to follow up with</h2><p>Keep onboarding moving and access current.</p></div>
-          <button type="button" onClick={() => go('people')} style={styles.secondaryButton}>See everyone</button>
+          <button type="button" onClick={() => onNavigate('admin', 'people')} style={styles.secondaryButton}>See everyone</button>
         </div>
-        <div className="admin-followup-list">
-          {people.filter((person) => ['Created', 'Invited', 'Suspended'].includes(person.status)).slice(0, 4).map((person) => <div className="admin-followup-row" key={person.id}>
-            <span className="admin-person-avatar" aria-hidden="true">{person.name.split(' ').map((name) => name[0]).slice(0, 2).join('')}</span>
-            <span className="admin-followup-copy"><b>{person.name}</b><small>{person.email}</small></span>
-            <span className={`admin-status admin-status-${person.status.toLowerCase()}`}>{person.status === 'Created' ? 'Invite needed' : person.status}</span>
+        {loading ? <p className="finance-empty-state">Loading people from the API…</p> : peopleError ? <p className="finance-empty-state">People could not be loaded.</p> : followUps.length ? <div className="admin-followup-list">
+          {followUps.map((person) => <div className="admin-followup-row" key={person.id}>
+            <span className="admin-person-avatar" aria-hidden="true">{(person.fullName || person.name || person.email || '?').split(/[\s@.]+/).filter(Boolean).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span>
+            <span className="admin-followup-copy"><b>{person.fullName || person.name || person.email}</b><small>{person.email}</small></span>
+            <span className={`admin-status admin-status-${String(person.status || '').toLowerCase()}`}>{person.status}</span>
           </div>)}
-        </div>
+        </div> : <p className="finance-empty-state">No people need follow-up right now.</p>}
       </Panel>
 
       <Panel className="admin-focus-panel admin-workflow-panel">
-        <span className="admin-feature-icon"><Icon name="roles" size={20} /></span>
         <h2>Roles and approval routes</h2>
-        <p>Give people the access their job needs, then keep approval paths aligned with the team structure.</p>
-        <div className="admin-role-chips"><span>Employee · submit requests</span><span>Approver · review assigned requests</span><span>Finance · pay approved requests</span></div>
-        <button type="button" onClick={() => go('workflow')} style={styles.button}>Review roles & workflow <Icon name="arrow" size={16} /></button>
+        <p>Review the company roles and request workflow configured in the workspace.</p>
+        <button type="button" onClick={() => onNavigate('admin', 'workflow')} style={styles.button}>Review roles and workflow</button>
       </Panel>
 
-      <Panel className="admin-boundary-note">
-        <span className="admin-boundary-mark"><Icon name="lock" size={18} /></span>
-        <div><b>Company administration</b><p>Admins manage people and day-to-day workflows. Super Admin keeps control of top-level company security and system access.</p></div>
+      <Panel className="admin-focus-panel">
+        <div className="admin-panel-heading">
+          <div><h2>Recent activity</h2><p>Actions recorded by the service.</p></div>
+        </div>
+        {activityError ? <p className="finance-empty-state">Activity could not be loaded.</p> : activity.length ? activity.map((entry) => <div className="admin-followup-row" key={entry.id}>
+          <span className="admin-followup-copy"><b>{String(entry.action || '').replace(/([a-z])([A-Z])/g, '$1 $2')}</b><small>{entry.actorName || entry.actorEmail || ''}{entry.createdAt ? ` · ${new Date(entry.createdAt).toLocaleString()}` : ''}</small></span>
+        </div>) : <p className="finance-empty-state">{loading ? 'Loading activity from the API…' : 'No activity has been recorded yet.'}</p>}
       </Panel>
     </div>
   </>

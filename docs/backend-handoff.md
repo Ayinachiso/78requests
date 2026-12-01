@@ -1,36 +1,41 @@
 # 78 Requests frontend and ASP.NET Core handoff
 
-This guide tracks the frontend/backend integration boundary for 78 Requests. The frontend has working API integration for the backend operations listed below, with other product areas remaining prototypes until their endpoints are available. Do not treat sample records or prototype actions as live system data.
+This guide tracks the frontend/backend integration boundary for 78 Requests. The dashboards load live records from the ASP.NET Core API and show empty states when the API returns no records. Do not seed demo rows in the frontend or treat frontend display state as the source of truth.
 
 ## Current frontend status
 
 | Product area | Frontend status |
 | --- | --- |
-| Super Admin user list and invitations | `GET /api/users`, `POST /api/users`, `POST /api/users/{id}/resend-invitation`, and `GET /api/departments` are used by the Users page and invite form. Other user actions remain prototypes. |
-| Authentication | `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/change-password`, and `POST /api/auth/accept-invitation` are integrated in `src/services/authApi.js`. Bearer access tokens stay in memory. |
-| Super Admin overview, roles/workflow, audit log, and requests | Overview and remaining pages still use sample records and placeholder actions. Role, position, and invitation-setting endpoints are available but not yet connected to page controls. |
-| Password reset, logout/revocation, MFA | Not implemented in the current backend API. The frontend reports these as unavailable and does not call assumed routes. |
+| Authentication | Login, current-user lookup, first-login password change, invitation acceptance, token refresh, and logout use the current `/api/auth/*` routes. Tokens stay in memory. The current access token remains valid after a password change; refresh tokens are revoked. |
+| Users and roles | User list, profile editing, invitation creation/resend, suspend/reactivate/deactivate, role assignment/removal, role creation, and role permission updates use documented API routes. Backend authorization remains authoritative. |
+| Organization and settings | Departments and positions populate selectors. Settings, invitation expiry/reminder settings, and Super Admin handover are connected in the Settings screen. |
+| Audit log | The Audit Log screen loads the current paginated API response and searches/filter events locally. JSON old/new audit values are not rendered as raw payloads. |
+| Requests and approvals | Employee request lists/details, request submission, approver queues, and approval decisions use `/api/requests`, `/api/procurement-requests`, `/api/general-requests`, and `/api/approvals` routes. Active request categories for staff are read from `/api/request-categories`. |
+| Finance | Payment queue, payment recording, receipt checks, reconciliation, refunds, and payment breakdown call `/api/finance/*` routes. The UI reports the API result; it does not mark a payment successful locally. |
+| Notifications | Updates and unread counts use `/api/notifications` routes. |
+| Password reset and MFA | No password-reset or MFA endpoints exist in the current API. The UI does not simulate a successful reset or MFA flow. |
 | Employee procurement | Home, request list, three-step request form, request details, receipt upload preview, and updates under `src/pages/employee/`. |
 | Approval workflow | Approver home, approval queue, request review, decision confirmation, own requests, and updates under `src/pages/approver/`. |
 | Finance | Finance home, payments, payout review, result, breakdown, own requests, and updates under `src/pages/finance/`; no payment is sent. |
 | Notifications, accessibility controls, PWA installation/offline | Product requirements remain to be confirmed and integrated. Theme and responsive navigation are local UI preferences. |
 
-The UI identifies screens that still use sample data. Approval, upload, payout, audit, and most configuration actions do not call the backend; the payout preview does not transfer funds. Sidebar and theme preferences are stored in this browser only. The Super Admin tour is paused.
+Sidebar, theme, and accessibility preferences are local UI state. The Super Admin tour is paused. Password reset and MFA are unavailable until the backend publishes those endpoints.
 
 ## Current integration files
 
-- `src/services/apiClient.js` reads `VITE_API_BASE_URL`, sends the in-memory bearer token when present, and surfaces API error messages.
-- `src/services/authApi.js` implements login, current-user lookup, first-login password change, and invitation acceptance using the routes and DTOs in `docs/frontend-guide.md`.
-- `src/services/managementApi.js` wraps documented user, role, lookup, and invitation-setting endpoints. The Users page currently uses list/create/resend and the department lookup; other methods are ready for upcoming UI work.
-- `src/services/superAdminDashboardApi.js` and `src/services/procurementWorkflowApi.js` are unconnected scaffolds for endpoints not yet present.
-- `src/data/superAdminDemoData.js` contains prototype fixtures for screens that are not API-backed.
+- `src/services/apiClient.js` reads `VITE_API_BASE_URL`, sends the in-memory bearer token, rotates access/refresh tokens using `/api/auth/refresh`, retries one expired-token request, and surfaces API error messages.
+- `src/services/authApi.js` implements login, current-user lookup, password change, invitation acceptance, and logout/revocation using documented routes.
+- `src/services/managementApi.js` wraps users, roles, permissions, organization lookups, settings, availability, and Super Admin handover. User, role, and settings screens call these methods.
+- `src/services/auditApi.js` wraps the paginated audit log and action lookup.
+- `src/services/workflowApi.js` wraps request categories, requests, attachments, approval decisions, finance actions, and notifications.
+- `src/services/useApiResource.js` handles loading, errors, and empty API responses without substituting local fixtures.
 - `.env.example` documents the public API origin and auth endpoint path overrides. Values prefixed with `VITE_` are included in browser code and must never contain secrets.
 
-The integration currently matches the backend guide's paths, camelCase DTOs, bearer-token handling, and paged user response. The backend does not currently implement the full procurement workflow or MFA. Do not treat prototype URLs or sample thresholds as production policy.
+The integration follows the backend controllers and DTOs, camelCase JSON, bearer-token handling, and paged responses. For local development, Vite proxies `/api` to `VITE_API_BASE_URL`; production uses `VITE_API_BASE_URL` directly. The API repository now includes `GET /api/request-categories`, which returns active categories to users with `submit_request`. Its admin configuration routes remain restricted to `configure_workflow`.
 
 ## Endpoint and screen inventory to agree
 
-These are product operations for the teams to map to actual ASP.NET Core routes in Swagger/OpenAPI. They are not proposed route paths.
+The current route and DTO source of truth is the backend's `docs/frontend-guide.md` and Scalar/OpenAPI. The product areas below are connected to those documented endpoints.
 
 | Product area | Operations the UI will need |
 | --- | --- |
@@ -75,7 +80,7 @@ Use timezone-aware ISO 8601 timestamps. Agree whether monetary values are serial
 ## Error, authentication, and security agreement
 
 - Publish the ASP.NET Core OpenAPI specification as the source of truth for paths, verbs, request/response DTOs, and status codes.
-- Keep the short-lived bearer token in memory only, send it in the `Authorization` header, and do not move production passwords or tokens into browser storage. Agree refresh and logout/revocation behavior when those endpoints are added.
+- Keep both bearer and refresh tokens in memory only, send the bearer token in `Authorization`, and do not move production passwords or tokens into browser storage. The current API supports refresh rotation and logout/revocation.
 - Return clear validation errors and agree behavior for unauthorized, forbidden, conflict, rate-limit, and server errors. ASP.NET Core `ProblemDetails` is supported by the shared helper for JSON failures.
 - Keep secrets server-side. Never put database credentials, signing keys, privileged API tokens, or payment credentials in frontend environment variables.
 - Re-check permissions server-side for reads and writes; avoid returning sensitive fields outside the user's scope. Make state-changing operations safe against retries/double submission where appropriate.
@@ -83,9 +88,8 @@ Use timezone-aware ISO 8601 timestamps. Agree whether monetary values are serial
 
 ## Integration sequence
 
-1. Run the API locally with Docker, set its `FRONTEND_ORIGIN` to the exact Vite origin, and set frontend `VITE_API_BASE_URL` to the API origin.
-2. Validate sign-in, first-login password change, invitation acceptance, and user management against seeded non-production users.
-3. Backend publishes endpoints and examples for procurement requests, approvals, finance, notifications, and audit; then wire those pages using server-authoritative states.
-4. Connect roles, departments, positions, and invitation settings to their existing endpoints with loading, empty, error/retry, and success states.
-5. Implement MFA, logout/revocation, and password reset only when their routes and security behavior are published.
-6. Verify role/scope restrictions and workflow transitions with direct API requests as well as the UI. Keep credentials, real financial transactions, and production user data out of mock fixtures.
+1. Run the API locally with Docker, keep its `FRONTEND_ORIGIN` set to the exact Vite origin, and set frontend `VITE_API_BASE_URL` to the API origin. Vite proxies local `/api` calls to this target.
+2. Validate sign-in, first-login password change, invitation acceptance, user management, role updates, settings, handover, and audit against seeded non-production users.
+3. Confirm new or changed request, approval, finance, receipt, refund, and notification contracts in Scalar/OpenAPI, then update `workflowApi.js` and the relevant screen adapters.
+4. Add MFA and password reset only when their routes and security behavior are published.
+5. Verify role/scope restrictions and workflow transitions with direct API requests as well as the UI. Keep credentials and production user data out of source control.

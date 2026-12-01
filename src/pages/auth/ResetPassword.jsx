@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Brand } from '../../components/Brand.jsx'
 import PasswordEye from '../../components/PasswordEye.jsx'
+import { resetPassword } from '../../services/authApi.js'
 
 const checks = [
   ['At least 12 characters', (value) => value.length >= 12],
@@ -9,21 +10,25 @@ const checks = [
   ['A number and a symbol', (value) => /\d/.test(value) && /[^A-Za-z0-9]/.test(value)],
 ]
 
-function ResetPassword({ onComplete, mode = 'standard', completionLabel = 'Back to sign in' }) {
+function ResetPassword({ onComplete, mode = 'standard', completionLabel = 'Back to sign in', userId, token }) {
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmation, setShowConfirmation] = useState(false)
   const [complete, setComplete] = useState(false)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   const valid = checks.every(([, test]) => test(password)) && password.length <= 128 && password === confirmation
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     setError('')
     if (!valid) { setError('Meet each password requirement and confirm the same password.'); return }
-    // Demo-only: password is deliberately not saved until the backend provides reset endpoints.
-    setComplete(true)
+    if (!userId || !token) { setError('This reset link is incomplete. Request a new password reset email.'); return }
+    setBusy(true)
+    try { await resetPassword({ userId, token, newPassword: password }); setComplete(true) }
+    catch (requestError) { setError(requestError.message || 'This reset link could not be used. Request a new one.'); }
+    finally { setBusy(false) }
   }
 
   return <main className={`auth-recovery-shell auth-password-reset-shell ${mode === 'invitation' ? 'auth-invitation-reset-shell' : ''}`}>
@@ -32,7 +37,7 @@ function ResetPassword({ onComplete, mode = 'standard', completionLabel = 'Back 
       {complete ? <>
         <span className="auth-recovery-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="m8 16 5 5L24 9" /></svg></span>
         <h1 id="reset-title">Password updated</h1>
-        <p className="auth-subtitle">Your demo reset is complete. No password was saved because the reset endpoint is not available yet.</p>
+        <p className="auth-subtitle">Your password has been updated. Sign in with your new password.</p>
         <button className="reference-submit" type="button" onClick={onComplete}>{completionLabel}</button>
       </> : <>
         <h1 id="reset-title">Choose a new password</h1>
@@ -44,7 +49,7 @@ function ResetPassword({ onComplete, mode = 'standard', completionLabel = 'Back 
           <div className="reference-password"><input className="reference-input" id="reset-confirm-password" type={showConfirmation ? 'text' : 'password'} autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /><button className="reference-eye" type="button" aria-label={showConfirmation ? 'Hide password' : 'Show password'} onClick={() => setShowConfirmation((value) => !value)}><PasswordEye visible={showConfirmation} /></button></div>
           <ul className="password-rules">{checks.map(([label, test]) => <li className={test(password) ? 'rule-passed' : ''} key={label}><span aria-hidden="true">{test(password) ? '✓' : ''}</span>{label}</li>)}<li className={password && password === confirmation ? 'rule-passed' : ''}><span aria-hidden="true">{password && password === confirmation ? '✓' : ''}</span>Both passwords match</li></ul>
           <p className="reference-error setup-error" role="alert">{error}</p>
-          <button className="reference-submit" type="submit">Continue</button>
+          <button className="reference-submit" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Continue'}</button>
         </form>
       </>}
     </section>

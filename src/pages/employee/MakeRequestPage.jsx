@@ -1,39 +1,94 @@
-import { useState } from 'react'
-import { Button, Field } from '../../components/ProcurementUI.jsx'
+import { useEffect, useState } from 'react'
+import { Button, Field, Notice } from '../../components/ProcurementUI.jsx'
+import { workflowApi } from '../../services/workflowApi.js'
+import { apiItems } from '../../services/useApiResource.js'
 
-const requestTypes=[
-  {name:'Procurement',description:'Buy something for work. The money is paid back into your own Bank78 account.',tag:'Pays the requester',meta:'Depends on category and amount'},
-  {name:'Chain of command',description:'Set up or change who reports to whom, for example for a new product team.',tag:'Recorded as approved',meta:'3 approvers'},
-  {name:'Bank account opening',description:'Open a company bank account. The people you choose must approve it first.',tag:'Recorded as approved',meta:'3 approvers'},
-  {name:'Delegation of authority',description:'Let someone approve on your behalf for a set time.',tag:'Recorded as approved',meta:'2 approvers'},
+const requestTypes = [
+  { name: 'Procurement', description: 'Request a work purchase.' },
+  { name: 'General', description: 'Send a general request for approval.' },
 ]
-const categories=['Stationery','Maintenance','IT equipment','Software','Events & travel','Other']
-function MakeRequestPage({ onNavigate, role = 'employee' }) {
-  const [type,setType]=useState('')
-  const [values,setValues]=useState({item:'',category:'Stationery',amount:'',reason:''})
-  const [submitted,setSubmitted]=useState(false)
-  const [error,setError]=useState('')
-  const update=(key)=>(event)=>setValues((v)=>({...v,[key]:event.target.value}))
-  const close=()=>onNavigate(role,'home')
-  const send=(event)=>{event.preventDefault();if(!values.item.trim()||!values.amount||Number(values.amount)<=0||!values.reason.trim()){setError('Add the item, amount, and a short reason to continue.');return}setError('');setSubmitted(true)}
-  return <div className="employee-drawer-backdrop" role="presentation" onMouseDown={(event)=>{if(event.target===event.currentTarget)close()}}>
-    <aside className="employee-request-drawer" role="dialog" aria-modal="true" aria-label={submitted?'Request submitted':type?'Make a request':'What kind of request?'}>
-      <div className="employee-drawer-heading"><div><h2>{submitted?'Request sent':type?'Make a request':'What kind of request?'}</h2>{!type&&!submitted&&<p>The type decides the form and who approves.</p>}</div><button type="button" className="employee-drawer-close" aria-label="Close" onClick={close}>×</button></div>
-      {!type&&!submitted&&<div className="employee-type-cards">{requestTypes.map((item)=><button key={item.name} type="button" onClick={()=>setType(item.name)} className="employee-type-card"><b>{item.name}</b><span>{item.description}</span><span className="employee-type-card-meta"><strong>● {item.tag}</strong><span>{item.meta}</span></span></button>)}</div>}
-      {type==='Procurement'&&!submitted&&<form onSubmit={send} className="employee-request-form">
-        <div className="employee-request-type-row"><span className="employee-type-pill">Procurement</span><Button type="button" variant="secondary" onClick={()=>setType('')}>Change type</Button></div>
-        <Field label="What do you need?" placeholder="e.g. Laptop charger" value={values.item} onChange={update('item')}/>
-        <div className="employee-form-pair"><Field as="select" label="Category" value={values.category} onChange={update('category')} options={categories}/><Field label="Amount (₦)" type="number" min="1" placeholder="0" value={values.amount} onChange={update('amount')}/></div>
-        <Field as="textarea" label="Why do you need it?" value={values.reason} onChange={update('reason')} style={{minHeight:64,padding:12,resize:'vertical'}}/>
-        <div><label className="employee-upload-button">⇧ <span>Add a quote</span><input type="file" accept=".pdf,.jpg,.jpeg,.png"/></label><span className="employee-optional">Optional</span></div>
-        <section className="employee-route-section"><h3>Where it goes</h3><div className="employee-approval-route"><div><i>1</i><span><b>Chidi Eze</b><small>Team Lead</small></span></div><div><i>✓</i><span><b>Finance Officer</b><small>Pays from Bank78</small></span></div></div></section>
-        <div className="employee-account-note">♙ &nbsp; Paid only to you, into your own Bank78 account •••• 2291. Not to a team lead or anyone else.</div>
-        <p className="employee-policy-note">For {values.category}, requests over ₦100,000 also go to the Staff Engineer and Head of Engineering.</p>
-        {error&&<p role="alert" className="employee-form-error">{error}</p>}
-        <Button type="submit" className="employee-submit-button">➤ &nbsp; Send request</Button>
+
+function MakeRequestPage({ onNavigate, onSelectRequest, role = 'employee' }) {
+  const [type, setType] = useState('')
+  const [categories, setCategories] = useState([])
+  const [categoriesLoading, setCategoriesLoading] = useState(false)
+  const [categoryError, setCategoryError] = useState('')
+  const [values, setValues] = useState({ title: '', categoryId: '', amount: '', reason: '', justification: '' })
+  const [items, setItems] = useState([{ itemName: '', specifications: '', quantity: '1', unitPrice: '' }])
+  const [file, setFile] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [created, setCreated] = useState(null)
+  const update = (key) => (event) => setValues((current) => ({ ...current, [key]: event.target.value }))
+  const updateItem = (index, key, value) => setItems((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item))
+  const totalAmount = items.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0), 0)
+  const close = () => onNavigate(role, 'home')
+
+  useEffect(() => {
+    if (!type) return
+    let active = true
+    setCategoriesLoading(true)
+    workflowApi.categories().then((result) => {
+      if (!active) return
+      const rows = apiItems(result)
+      setCategories(rows)
+      setValues((current) => ({ ...current, categoryId: type === 'General' ? rows[0]?.id || '' : current.categoryId || rows[0]?.id || '' }))
+      setCategoryError('')
+    }).catch((requestError) => {
+      if (active) { setCategories([]); setCategoryError(requestError.message || 'Categories could not be loaded.') }
+    }).finally(() => { if (active) setCategoriesLoading(false) })
+    return () => { active = false }
+  }, [type])
+
+  const send = async (event) => {
+    event.preventDefault()
+    setError('')
+    if (!values.title.trim() || !values.reason.trim() || (type === 'Procurement' && !values.justification.trim())) { setError('Enter a request title and the required description details.'); return }
+    if (!values.categoryId) { setError('Choose a request category before sending.'); return }
+    if (type === 'General' && values.amount && (!Number.isFinite(Number(values.amount)) || Number(values.amount) < 0)) { setError('Enter a valid amount.'); return }
+    if (type === 'Procurement' && items.some((item) => !item.itemName.trim() || !item.specifications.trim() || !Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1 || !Number(item.unitPrice) || Number(item.unitPrice) <= 0)) { setError('Complete every item with its name, specifications, quantity and unit price.'); return }
+    setSaving(true)
+    try {
+      const result = type === 'Procurement'
+        ? await workflowApi.submitProcurement({ title: values.title.trim(), categoryId: values.categoryId, description: values.reason.trim(), justification: values.justification.trim(), totalAmount, currency: 'NGN', items: items.map((item) => ({ itemName: item.itemName.trim(), specifications: item.specifications.trim(), quantity: Number(item.quantity), unitPrice: Number(item.unitPrice) })) })
+        : await workflowApi.submitGeneral({ title: values.title.trim(), description: values.reason.trim(), categoryId: values.categoryId, amount: values.amount === '' ? null : Number(values.amount) })
+      const request = result?.request || result
+      const id = request?.id || request?.requestId
+      if (id) onSelectRequest?.({ id })
+      setCreated(request)
+      if (file && id) {
+        // The API creates the request first; each attachment is uploaded in a separate call.
+        try { await workflowApi.uploadAttachment(id, file) }
+        catch (uploadError) { setError(`The request was submitted, but its attachment could not be uploaded: ${uploadError.message || 'Please open the request and try again.'}`) }
+      }
+    } catch (requestError) {
+      setError(requestError.message || 'The API could not submit this request.')
+    } finally { setSaving(false) }
+  }
+
+  return <div className="employee-drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>
+    <aside className="employee-request-drawer" role="dialog" aria-modal="true" aria-label={created ? 'Request submitted' : type ? 'Make a request' : 'Choose request type'}>
+      <div className="employee-drawer-heading"><div><h2>{created ? 'Request submitted' : type ? 'Make a request' : 'What kind of request?'}</h2>{!type && !created && <p>Choose a request type supported by the service.</p>}</div><button type="button" className="employee-drawer-close" aria-label="Close" onClick={close}>×</button></div>
+      {!type && !created && <div className="employee-type-cards">{requestTypes.map((item) => <button key={item.name} type="button" onClick={() => setType(item.name)} className="employee-type-card"><b>{item.name}</b><span>{item.description}</span></button>)}</div>}
+      {type && !created && <form onSubmit={send} className="employee-request-form">
+        <div className="employee-request-type-row"><span className="employee-type-pill">{type}</span><Button type="button" variant="secondary" onClick={() => setType('')}>Change type</Button></div>
+        <Field label="Request title" placeholder="What do you need?" value={values.title} onChange={update('title')} required maxLength={200} />
+        {type === 'Procurement' && <Field as="select" label="Category" value={values.categoryId} onChange={update('categoryId')} options={[{ value: '', label: 'Choose a category' }, ...categories.map((item) => ({ value: item.id, label: item.name }))]} disabled={categoriesLoading || categories.length === 0} required />}
+        {type === 'General' && <p className="employee-optional">Your company’s workflow decides who reviews this request.</p>}
+        {type === 'General' && <Field label="Amount (optional)" type="number" min="0" step="0.01" placeholder="Leave blank if not applicable" value={values.amount} onChange={update('amount')} />}
+        {type === 'Procurement' && <section style={{ display: 'grid', gap: 12 }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}><b>Items</b><Button type="button" variant="secondary" onClick={() => setItems((current) => [...current, { itemName: '', specifications: '', quantity: '1', unitPrice: '' }])}>Add item</Button></div>{items.map((item, index) => <div key={index} style={{ display: 'grid', gap: 10, padding: 12, border: '1px solid var(--line)', borderRadius: 14 }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><b>Item {index + 1}</b>{items.length > 1 && <button type="button" onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))} style={{ border: 0, background: 'transparent', color: 'var(--muted)', cursor: 'pointer' }}>Remove</button>}</div><Field label="Item name" value={item.itemName} onChange={(event) => updateItem(index, 'itemName', event.target.value)} required maxLength={250} /><Field label="Specifications" value={item.specifications} onChange={(event) => updateItem(index, 'specifications', event.target.value)} required maxLength={4000} /><div className="employee-form-pair"><Field label="Quantity" type="number" min="1" step="1" value={item.quantity} onChange={(event) => updateItem(index, 'quantity', event.target.value)} required /><Field label="Unit price (₦)" type="number" min="0.01" step="0.01" value={item.unitPrice} onChange={(event) => updateItem(index, 'unitPrice', event.target.value)} required /></div><small style={{ color: 'var(--muted)' }}>Line total: ₦{((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0)).toLocaleString()}</small></div>)}<b>Total: ₦{totalAmount.toLocaleString()}</b></section>}
+        {categoriesLoading && <p className="employee-optional">Loading active categories…</p>}
+        {categoryError && <Notice tone="warning">{categoryError}</Notice>}
+        {!categoriesLoading && !categoryError && categories.length === 0 && <Notice>No active request categories are available yet. Ask an administrator to set up categories and approval rules.</Notice>}
+        {type === 'Procurement' && <>
+          <label className="employee-upload-button">⇧ <span>{file ? file.name : 'Add a supporting document'}</span><input type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.csv,.docx,.xlsx" onChange={(event) => setFile(event.target.files?.[0] || null)} /></label>
+        </>}
+        <Field as="textarea" label="Description" value={values.reason} onChange={update('reason')} required maxLength={4000} style={{ minHeight: 90, padding: 12, resize: 'vertical' }} />
+        {type === 'Procurement' && <Field as="textarea" label="Why do you need these items?" value={values.justification} onChange={update('justification')} required maxLength={4000} style={{ minHeight: 90, padding: 12, resize: 'vertical' }} />}
+        {error && !created && <p role="alert" className="employee-form-error">{error}</p>}
+        <Button type="submit" disabled={saving || categoriesLoading || categories.length === 0} className="employee-submit-button">{saving ? 'Sending…' : 'Send request'}</Button>
       </form>}
-      {type&&type!=='Procurement'&&!submitted&&<div className="employee-request-placeholder"><p>The {type.toLowerCase()} request form is ready for the demo flow.</p><Button onClick={()=>setSubmitted(true)}>Continue</Button><Button variant="secondary" onClick={()=>setType('')}>Choose another type</Button></div>}
-      {submitted&&<div className="employee-request-success"><span>✓</span><h3>Your request is on its way</h3><p>This demo request is ready for the approval flow. You can follow its progress from Requests.</p><Button onClick={()=>onNavigate(role,role==='approver'?'my-requests':role==='finance'?'own-requests':'requests')}>View requests</Button></div>}
+      {created && <div className="employee-request-success"><span>✓</span><h3>Your request was submitted</h3><p>The API accepted the request. Its status and approval path will appear when you open it.</p>{error && <Notice tone="warning">{error}</Notice>}<Button onClick={() => { if (created.id || created.requestId) onNavigate(role, role === 'finance' ? 'own-requests' : 'requests'); else onNavigate(role, 'requests') }}>View requests</Button></div>}
     </aside>
   </div>
 }
