@@ -246,7 +246,7 @@ function App() {
     : route.role === 'employee' && route.page === 'make-request'
     ? <><EmployeeHomePage {...roleProps} /><MakeRequestPage {...roleProps} /></>
     : route.role === 'approver' && route.page === 'review-request'
-      ? <><ApproverHomePage {...roleProps} /><ReviewRequestPage {...roleProps} /></>
+      ? <><ApproverHomePage {...roleProps} /><ReviewRequestPage {...roleProps} requestId={selectedRequestId} role="approver" /></>
       : route.role === 'approver' && route.page === 'make-request'
         ? <><ApproverHomePage {...roleProps} /><MakeRequestPage {...roleProps} role="approver" /></>
         : pages[route.role]?.[route.page] || pages.superadmin.overview
