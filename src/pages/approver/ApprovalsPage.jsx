@@ -7,14 +7,74 @@ import { requestMoney, requestReference, requestStatus, requestTitle, requestTyp
 
 const states = ['Waiting for you', 'Approved', 'Rejected', 'More info requested', 'All']
 const types = ['All types', 'Procurement', 'General']
-const statusQuery = { Approved: 'Approved', Rejected: 'Rejected', 'More info requested': 'MoreInfoRequested' }
-function ApprovalsPage({ onNavigate, onSelectRequest, role = 'approver' }) {
+const statusQuery = { Rejected: 'Rejected', 'More info requested': 'MoreInfoRequested' }
+
+// A request can still be InReview after this approver has approved their step.
+// Use the decision history to build this user's Approved view instead of the
+// request's overall status, which only changes when the whole chain is done.
+async function requestsApprovedByUser(userId) {
+  if (!userId) return []
+  const firstPage = await workflowApi.requests({ page: 1, pageSize: 100 })
+  const requests = apiItems(firstPage)
+  const totalCount = Number(firstPage?.totalCount || requests.length)
+  const pageCount = Math.ceil(totalCount / 100)
+  if (pageCount > 1) {
+    const remainingPages = await Promise.all(Array.from({ length: pageCount - 1 }, (_, index) =>
+      workflowApi.requests({ page: index + 2, pageSize: 100 }),
+    ))
+    remainingPages.forEach((page) => requests.push(...apiItems(page)))
+  }
+  const decisions = await Promise.allSettled(requests.map(async (request) => {
+    const requestId = request.id || request.requestId
+    if (!requestId) return null
+    const history = await workflowApi.approvalHistory(requestId)
+    const steps = apiItems(history?.steps)
+    const approvedByUser = steps.some((step) => apiItems(step.decisions).some((decision) => {
+      const action = String(decision.action || '').toLowerCase()
+      return action.includes('approv') && String(decision.actorId).toLowerCase() === String(userId).toLowerCase()
+    }))
+    return approvedByUser ? request : null
+  }))
+  return decisions.flatMap((decision) => decision.status === 'fulfilled' && decision.value ? [decision.value] : [])
+}
+
+function ApprovalsPage({ onNavigate, onSelectRequest, role = 'approver', currentUser }) {
   const [state, setState] = useState('Waiting for you')
   const [type, setType] = useState('All types')
   const [search, setSearch] = useState('')
   const [rows, setRows] = useState([])
+  const [summary, setSummary] = useState({ waiting: 0, visible: 0, approved: 0, returnedOrRejected: 0 })
   const [loading, setLoading] = useState(isApiConfigured())
   const [error, setError] = useState('')
+  const [summaryLoading, setSummaryLoading] = useState(isApiConfigured())
+
+  // Keep the summary independent from the selected tab. After a decision this page
+  // remounts and reloads these counts from the API, so the numbers match the queue.
+  useEffect(() => {
+    if (!isApiConfigured()) { setSummary({ waiting: 0, visible: 0, approved: 0, returnedOrRejected: 0 }); setSummaryLoading(false); return undefined }
+    let active = true
+    setSummaryLoading(true)
+    const count = (result) => result?.totalCount ?? result?.items?.length ?? (Array.isArray(result) ? result.length : 0)
+    Promise.allSettled([
+      workflowApi.pendingApprovals(),
+      workflowApi.requests({ page: 1, pageSize: 100 }),
+      requestsApprovedByUser(currentUser?.id),
+      workflowApi.requests({ page: 1, pageSize: 100, status: 'Rejected' }),
+      workflowApi.requests({ page: 1, pageSize: 100, status: 'MoreInfoRequested' }),
+    ]).then(([pending, visible, approved, rejected, returned]) => {
+      if (!active) return
+      const failures = [pending, visible, approved, rejected, returned].some((result) => result.status === 'rejected')
+      setSummary({
+        waiting: pending.status === 'fulfilled' ? count(pending.value) : 0,
+        visible: visible.status === 'fulfilled' ? count(visible.value) : 0,
+        approved: approved.status === 'fulfilled' ? apiItems(approved.value).length : 0,
+        returnedOrRejected: (rejected.status === 'fulfilled' ? count(rejected.value) : 0) + (returned.status === 'fulfilled' ? count(returned.value) : 0),
+      })
+      if (failures) setError((current) => current || 'Some approval totals could not be refreshed.')
+    }).finally(() => { if (active) setSummaryLoading(false) })
+    return () => { active = false }
+  }, [currentUser?.id])
+
   useEffect(() => {
     if (!isApiConfigured()) { setRows([]); setLoading(false); return undefined }
     let active = true
@@ -23,12 +83,14 @@ function ApprovalsPage({ onNavigate, onSelectRequest, role = 'approver' }) {
       ? workflowApi.pendingApprovals().then(async (result) => Promise.all(apiItems(result).map(async (step) => {
         try { return { ...(await workflowApi.request(step.requestId)), ...step } } catch { return step }
       })))
+      : state === 'Approved'
+        ? requestsApprovedByUser(currentUser?.id)
       : workflowApi.requests({ page: 1, pageSize: 100, status: statusQuery[state], requestType: type === 'All types' ? undefined : type })
     Promise.resolve(fetchRows).then((result) => { if (active) { setRows(Array.isArray(result) ? result : apiItems(result)); setError('') } })
       .catch((requestError) => { if (active) { setRows([]); setError(requestError.message || 'Could not load approvals.') } })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [state, type])
+  }, [state, type, currentUser?.id])
   const filtered = useMemo(() => rows.filter((row) => {
     const currentType = row.requestType || row.type
     return (type === 'All types' || currentType === type)
@@ -37,7 +99,7 @@ function ApprovalsPage({ onNavigate, onSelectRequest, role = 'approver' }) {
   const open = (row) => { onSelectRequest?.({ ...row, id: row.requestId || row.id }); onNavigate(role, 'review-request') }
   return <>
     <PageTitle title="Approvals" description="Requests that reach you in the approval chain." />
-    <div className="workspace-grid-four" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 18 }}><Metric label="Waiting for you" value={state === 'Waiting for you' ? rows.length : '—'} icon="◷" /><Metric label="Requests visible" value={state === 'All' ? rows.length : '—'} icon="▤" /><Metric label="Approved" value={state === 'Approved' ? rows.length : '—'} icon="✓" /><Metric label="Returned or rejected" value={['Rejected', 'More info requested'].includes(state) ? rows.length : '—'} icon="×" /></div>
+    <div className="workspace-grid-four" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 18 }}><Metric label="Waiting for you" value={summaryLoading ? '—' : summary.waiting} icon="◷" /><Metric label="Requests visible" value={summaryLoading ? '—' : summary.visible} icon="▤" /><Metric label="Approved" value={summaryLoading ? '—' : summary.approved} icon="✓" /><Metric label="Returned or rejected" value={summaryLoading ? '—' : summary.returnedOrRejected} icon="×" /></div>
     <Surface style={{ padding: 12 }}>
       <div className="approver-queue-toolbar"><SearchInput value={search} onChange={setSearch} placeholder="Search by person or item" /><div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '3px 2px 8px' }}>{states.map((item) => <ChoiceChip key={item} active={state === item} onClick={() => setState(item)}>{item}</ChoiceChip>)}</div></div>
       <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '3px 2px 8px' }}>{types.map((item) => <ChoiceChip key={item} active={type === item} onClick={() => setType(item)}>{item}</ChoiceChip>)}</div>
