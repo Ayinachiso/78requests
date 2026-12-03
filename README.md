@@ -47,7 +47,7 @@ npm run lint     # Run Oxlint
 
 ## Hosting
 
-The frontend is configured to deploy to GitHub Pages from the `main` branch. Follow [the hosting guide](docs/hosting.md) to enable Pages and coordinate the production CORS origin with the backend team. The UI can be hosted while the API is still local, but sign-in and API-backed screens become usable only after the backend has a public HTTPS address.
+The frontend is configured to deploy to GitHub Pages from the `main` branch. See [the hosting guide](docs/hosting.md) and [the backend team's hosted frontend setup](docs/backend-team-setup.md) for deployment and API connection steps. A developer can test a local API through the hosted frontend; a public HTTPS API is needed for a shared backend environment.
 
 ## Git and team workflow
 

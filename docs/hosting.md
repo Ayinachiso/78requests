@@ -13,7 +13,7 @@ The GitHub Actions workflow installs the locked npm dependencies, runs the Vite 
 
 ## Let backend developers test from the hosted frontend
 
-The frontend is already hosted at <https://ayinachiso.github.io/78requests/>. A backend developer can run the API on their own computer and open the hosted app with this API override:
+For the complete backend setup, see [Backend team setup](backend-team-setup.md). The frontend is already hosted at <https://ayinachiso.github.io/78requests/>. A backend developer can run the API on their own computer and open the hosted app with this API override:
 
 `https://ayinachiso.github.io/78requests/?apiBaseUrl=http%3A%2F%2Flocalhost%3A8080`
 
