@@ -1,4 +1,22 @@
-const CONFIGURED_API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '')
+// A hosted build can be pointed at a developer's local API with
+// ?apiBaseUrl=http%3A%2F%2Flocalhost%3A8080. Reloading without it restores the deploy default.
+const apiOverride = typeof window !== 'undefined'
+  ? new URLSearchParams(window.location.search).get('apiBaseUrl')
+  : ''
+const apiBaseCandidate = (apiOverride || import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '')
+const API_BASE_URL_ERROR = (() => {
+  if (!apiBaseCandidate) return ''
+  try {
+    const parsed = new URL(apiBaseCandidate)
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+      return 'The API address must be an HTTP or HTTPS origin, such as http://localhost:8080.'
+    }
+    return ''
+  } catch {
+    return 'The API address is invalid. Use an origin such as http://localhost:8080.'
+  }
+})()
+const CONFIGURED_API_BASE_URL = API_BASE_URL_ERROR ? '' : apiBaseCandidate
 // In Vite development, call the same-origin /api proxy to avoid browser CORS
 // failures when the frontend is opened as localhost or 127.0.0.1.
 const API_BASE_URL = import.meta.env.DEV ? '' : CONFIGURED_API_BASE_URL
@@ -45,7 +63,7 @@ export function isApiConfigured() {
  */
 export async function apiRequest(path, options = {}) {
   if (!API_BASE_URL && !import.meta.env.DEV) {
-    throw new Error('Set VITE_API_BASE_URL before making API requests.')
+    throw new Error(API_BASE_URL_ERROR || 'Set VITE_API_BASE_URL or pass apiBaseUrl in the page URL before making API requests.')
   }
   if (!path || !path.startsWith('/')) {
     throw new Error('API routes must be absolute paths beginning with /.')

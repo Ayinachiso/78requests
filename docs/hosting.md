@@ -11,9 +11,17 @@ The React app is built by Vite and can be hosted as a static site. GitHub Action
 
 The GitHub Actions workflow installs the locked npm dependencies, runs the Vite production build, and publishes the `dist/` folder. Vite uses `/78requests/` as the asset base for Pages. Other hosting providers can continue to serve the app at the domain root.
 
-## While the backend is still local
+## Let backend developers test from the hosted frontend
 
-No production API environment variable is needed to publish the frontend. The login and app screens will load, but API-backed features cannot sign in or fetch company data until the API is reachable from the public internet. Do not set the deployed app to `http://localhost:8080`; that would point each visitor's browser at their own computer.
+The frontend is already hosted at <https://ayinachiso.github.io/78requests/>. A backend developer can run the API on their own computer and open the hosted app with this API override:
+
+`https://ayinachiso.github.io/78requests/?apiBaseUrl=http%3A%2F%2Flocalhost%3A8080`
+
+The override is read by the browser when the page loads. On that developer's computer, `localhost:8080` means their own API, so they do not need to clone or run the frontend. They still need to clone and start the backend repository, with Docker running. In the backend `.env`, set `FRONTEND_ORIGIN=https://ayinachiso.github.io` so its CORS policy allows the hosted frontend. The origin excludes the `/78requests/` path.
+
+This setup uses the backend developer's local database, so other people will not see that developer's data. To have the whole team use the same live data and API without running the backend locally, the backend team needs to host a shared test API over HTTPS.
+
+Without an `apiBaseUrl` override, the site uses the build-time `VITE_API_BASE_URL` value. Never set the hosted app's API address to `http://localhost:8080` as a build default, because each visitor's browser would send requests to their own computer.
 
 When the backend team has a public HTTPS API address:
 
