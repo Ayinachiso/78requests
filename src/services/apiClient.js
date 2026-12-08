@@ -96,7 +96,10 @@ export async function apiRequest(path, options = {}) {
   }
 
   const refresh = async () => {
-    if (!refreshToken) return false
+    // The refresh credential is an HttpOnly cookie, so it is intentionally
+    // never available to JavaScript. `canRefresh` tracks whether the current
+    // login session is allowed to use that cookie.
+    if (!canRefresh) return false
     if (!refreshInFlight) {
       refreshInFlight = (async () => {
         const url = `${CONFIGURED_API_BASE_URL || window.location.origin}/api/auth/refresh`
