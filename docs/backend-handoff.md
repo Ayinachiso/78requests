@@ -6,28 +6,29 @@ This guide tracks the frontend/backend integration boundary for 78 Requests. The
 
 | Product area | Frontend status |
 | --- | --- |
-| Authentication | Login, current-user lookup, first-login password change, invitation acceptance, token refresh, and logout use the current `/api/auth/*` routes. Tokens stay in memory. The current access token remains valid after a password change; refresh tokens are revoked. |
-| Users and roles | User list, profile editing, invitation creation/resend, suspend/reactivate/deactivate, role assignment/removal, role creation, and role permission updates use documented API routes. Backend authorization remains authoritative. |
+| Authentication | Login, current-user lookup, first-login password change, invitation acceptance, password reset, authenticator-based 2FA, token refresh, and logout use the current `/api/auth/*` routes. Access tokens stay in memory; rotating refresh tokens use an HttpOnly cookie and DPoP device proofs. Password changes revoke all sessions and require a new sign-in. |
+| Users and roles | User list, profile editing, single and CSV bulk invitations, resend, suspend/reactivate/deactivate, role assignment/removal, role creation, and role permission updates use documented API routes. Backend authorization remains authoritative. |
 | Organization and settings | Departments and positions populate selectors. Settings, invitation expiry/reminder settings, and Super Admin handover are connected in the Settings screen. |
 | Audit log | The Audit Log screen loads the current paginated API response and searches/filter events locally. JSON old/new audit values are not rendered as raw payloads. |
-| Requests and approvals | Employee request lists/details, request submission, approver queues, and approval decisions use `/api/requests`, `/api/procurement-requests`, `/api/general-requests`, and `/api/approvals` routes. Active request categories for staff are read from `/api/request-categories`. |
-| Finance | Payment queue, payment recording, receipt checks, reconciliation, refunds, and payment breakdown call `/api/finance/*` routes. The UI reports the API result; it does not mark a payment successful locally. |
+| Requests and approvals | Employee request lists/details, request submission, approver queues, approval decisions, scoped request visibility, and per-position passkey confirmations use `/api/requests`, `/api/procurement-requests`, `/api/general-requests`, `/api/approvals`, and `/api/passkeys` routes. Active request categories for staff are read from `/api/request-categories`. |
+| Procurement | Category purchasing routes and the purchase-order queue, creation, shipment, cancellation, and requester delivery confirmation use `/api/admin/request-categories` and `/api/purchase-orders`. |
+| Finance | Payment queue, payment recording, receipt checks, reconciliation, refund confirmation, and payment breakdown call `/api/finance/*` routes. Payment, reconciliation, and refund actions use passkeys when their settings are enabled. The UI reports the API result; it does not mark a payment successful locally. |
 | Notifications | Updates and unread counts use `/api/notifications` routes. |
-| Password reset and MFA | No password-reset or MFA endpoints exist in the current API. The UI does not simulate a successful reset or MFA flow. |
+| Password reset, MFA, and passkeys | Connected to the current API endpoints. Passkeys protect configured approval positions and finance actions. |
 | Employee procurement | Home, request list, three-step request form, request details, receipt upload preview, and updates under `src/pages/employee/`. |
 | Approval workflow | Approver home, approval queue, request review, decision confirmation, own requests, and updates under `src/pages/approver/`. |
 | Finance | Finance home, payments, payout review, result, breakdown, own requests, and updates under `src/pages/finance/`; no payment is sent. |
 | Notifications, accessibility controls, PWA installation/offline | Product requirements remain to be confirmed and integrated. Theme and responsive navigation are local UI preferences. |
 
-Sidebar, theme, and accessibility preferences are local UI state. The Super Admin tour is paused. Password reset and MFA are unavailable until the backend publishes those endpoints.
+Sidebar, theme, and accessibility preferences are local UI state. The Super Admin tour is paused. Internal Auditor role and permissions remain a product decision.
 
 ## Current integration files
 
-- `src/services/apiClient.js` reads `VITE_API_BASE_URL`, sends the in-memory bearer token, rotates access/refresh tokens using `/api/auth/refresh`, retries one expired-token request, and surfaces API error messages.
+- `src/services/apiClient.js` reads `VITE_API_BASE_URL`, sends the in-memory access token, rotates the HttpOnly refresh cookie using DPoP proofs, retries one expired-token request, and surfaces API error messages. `src/services/deviceProof.js` stores a non-extractable device key in IndexedDB.
 - `src/services/authApi.js` implements login, current-user lookup, password change, invitation acceptance, and logout/revocation using documented routes.
 - `src/services/managementApi.js` wraps users, roles, permissions, organization lookups, settings, availability, and Super Admin handover. User, role, and settings screens call these methods.
 - `src/services/auditApi.js` wraps the paginated audit log and action lookup.
-- `src/services/workflowApi.js` wraps request categories, requests, attachments, approval decisions, finance actions, and notifications.
+- `src/services/workflowApi.js` wraps request categories, requests, attachments, approval decisions, finance actions, purchase orders, and notifications. `src/services/passkeyApi.js` handles passkey registration and protected-action confirmation.
 - `src/services/useApiResource.js` handles loading, errors, and empty API responses without substituting local fixtures.
 - `.env.example` documents the public API origin and auth endpoint path overrides. Values prefixed with `VITE_` are included in browser code and must never contain secrets.
 
@@ -75,12 +76,12 @@ Use timezone-aware ISO 8601 timestamps. Agree whether monetary values are serial
 - The server derives the approver route from the approved category, hierarchy, amount threshold, and availability/delegation rules. A rejection requires a reason, stops later approval steps, notifies the requester, and is recorded in the audit history.
 - A mandatory final approver cannot be skipped solely due to unavailability. Only formally authorised delegates and approved bypass rules can change the route.
 - The final category list, thresholds, exact bypass rules, and some mandatory-approver details are still undecided. Treat any values in the prototype as examples only; do not seed them as production policy.
-- Five-day reminder timing and device-based biometric/passkey verification for final approval are proposed PRD requirements. Confirm their precise behavior, security policy, and rollout phase with the product owners.
+- Passkey confirmation is configurable per approval position and for payment, reconciliation, and refund actions. DPoP device binding is implemented in the backend; `Dpop:RequireDeviceKey` is currently off in the demo configuration.
 
 ## Error, authentication, and security agreement
 
 - Publish the ASP.NET Core OpenAPI specification as the source of truth for paths, verbs, request/response DTOs, and status codes.
-- Keep both bearer and refresh tokens in memory only, send the bearer token in `Authorization`, and do not move production passwords or tokens into browser storage. The current API supports refresh rotation and logout/revocation.
+- Keep the short-lived access token in memory, send it in `Authorization`, and let the browser manage the HttpOnly refresh cookie. DPoP proofs use a non-extractable IndexedDB key; do not store passwords or tokens in browser storage. The API supports refresh rotation and logout/revocation.
 - Return clear validation errors and agree behavior for unauthorized, forbidden, conflict, rate-limit, and server errors. ASP.NET Core `ProblemDetails` is supported by the shared helper for JSON failures.
 - Keep secrets server-side. Never put database credentials, signing keys, privileged API tokens, or payment credentials in frontend environment variables.
 - Re-check permissions server-side for reads and writes; avoid returning sensitive fields outside the user's scope. Make state-changing operations safe against retries/double submission where appropriate.
@@ -91,5 +92,4 @@ Use timezone-aware ISO 8601 timestamps. Agree whether monetary values are serial
 1. Run the API locally with Docker, keep its `FRONTEND_ORIGIN` set to the exact Vite origin, and set frontend `VITE_API_BASE_URL` to the API origin. Vite proxies local `/api` calls to this target.
 2. Validate sign-in, first-login password change, invitation acceptance, user management, role updates, settings, handover, and audit against seeded non-production users.
 3. Confirm new or changed request, approval, finance, receipt, refund, and notification contracts in Scalar/OpenAPI, then update `workflowApi.js` and the relevant screen adapters.
-4. Add MFA and password reset only when their routes and security behavior are published.
-5. Verify role/scope restrictions and workflow transitions with direct API requests as well as the UI. Keep credentials and production user data out of source control.
+4. Verify role/scope restrictions, DPoP refresh, passkey prompts, bulk-invite validation, request visibility, purchase-order transitions, and finance workflow with direct API requests as well as the UI. Keep credentials and production user data out of source control.

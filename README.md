@@ -31,10 +31,10 @@ The backend API runs at `http://localhost:8080` when started with Docker. After 
 There is no public sign-up page or built-in demo login. `admin@company.com` and the other `@company.com` preview accounts are not real backend accounts and will not sign in.
 
 1. On the backend's first startup, it creates the initial **Super Admin** using `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` from the backend repository's `.env`. Use those exact credentials. Changing these values later does not replace the seeded user in an existing database.
-2. The Super Admin signs in at the frontend. If the API returns `mustChangePassword: true`, choose a new password (12–128 characters, uppercase and lowercase letters, a number, and a symbol). The current API keeps the access token valid after the change; the frontend continues into the workspace.
+2. The Super Admin signs in at the frontend. If the API returns `mustChangePassword: true`, choose a new password (12–128 characters, uppercase and lowercase letters, a number, and a symbol). Changing the password ends all sessions; sign in again with the new password.
 3. The Super Admin creates other staff accounts and sends invitations. The invitee opens the one-time email link, chooses their password on the accept-invitation page, then signs in with their work email and password.
 
-The API currently does not provide public signup, password-reset, or MFA endpoints. The forgot-password screen explains that reset is unavailable; it does not pretend to send an email. The API's current guide restricts creating users and sending invitations to the Super Admin. Check the backend guide/Scalar before expecting an Admin role to provision accounts.
+There is no public signup. Password reset and authenticator-based two-step verification use the current API endpoints. Single and CSV bulk invitations are restricted to the Super Admin. See the backend's [frontend guide](https://github.com/israeladenuga-rgb/78requests-api/blob/main/docs/frontend-guide.md) for the current contract.
 
 ## Useful commands
 
@@ -179,7 +179,7 @@ The workspace includes a persisted light/dark theme switch, collapsible desktop 
 
 ### API authentication
 
-The shared authentication flow lives in `src/pages/auth/`, with the API adapter at `src/services/authApi.js`. The backend seeds the initial Super Admin from its own `.env`; there is no public signup endpoint. That Super Admin signs in with the seeded Bank 78 email and temporary password, changes the password, then creates staff accounts and sends invitations. Other staff accept the one-time invitation link and choose their own password. Sign-in uses `POST /api/auth/login`, then `GET /api/auth/me`; short-lived access and refresh tokens stay in memory and rotate through the refresh endpoint. Password reset and MFA are not implemented in the backend API yet, so the UI states that clearly rather than simulating a successful flow. `@company.com` demo credentials do not work.
+The shared authentication flow lives in `src/pages/auth/`, with the API adapter at `src/services/authApi.js`. The backend seeds the initial Super Admin from its own `.env`; there is no public signup endpoint. That Super Admin signs in with the seeded Bank 78 email and temporary password, changes the password, then creates staff accounts and sends invitations. Other staff accept the one-time invitation link and choose their own password. Sign-in uses `POST /api/auth/login`, then `GET /api/auth/me`; the short-lived access token stays in memory while the rotating refresh token uses an HttpOnly cookie and DPoP device proof. Password reset and authenticator-based two-step verification use the API. `@company.com` demo credentials do not work.
 
 Vite's `index.html` at the repository root is the browser document that loads `src/main.jsx` and provides the `#root` element where React renders. App screens and UI are written in JSX.
 
@@ -218,4 +218,4 @@ The manifest, service worker, and platform icons are browser-facing assets/confi
 - `src/services/authApi.js`, `src/services/managementApi.js`, `src/services/auditApi.js`, and `src/services/workflowApi.js` hold the API adapters.
 - The request form loads active categories from `GET /api/request-categories?active=true`. Both Procurement and General requests require a category because the backend uses it to select the approval rules.
 
-The backend remains authoritative for permissions, request visibility, approval routing, payments, and audit records. Frontend route visibility is not a security boundary. Requests can still fail when a category has no matching approval rule or the employee's role lacks the required permission; the UI displays the API error in those cases.
+The backend remains authoritative for permissions, request visibility, approval routing, passkey requirements, purchase order state, payments, and audit records. Approvers see requests only when the workflow reaches their step; list and detail requests use API-scoped responses. Procurement categories can route buying through a Procurement Officer, while passkey requirements can be configured per approval position and finance action. Frontend route visibility is not a security boundary. Requests can still fail when a category has no matching approval rule or the employee's role lacks the required permission; the UI displays the API error in those cases.
