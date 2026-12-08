@@ -11,6 +11,7 @@ import { workflowApi } from '../services/workflowApi.js'
 import { isApiConfigured } from '../services/apiClient.js'
 import { apiItems } from '../services/useApiResource.js'
 import { dateTime, initials } from '../services/requestPresentation.js'
+import { notificationPage } from '../services/notificationNavigation.js'
 
 const css = `
 html, body, #root { min-height: 100%; margin: 0; }
@@ -540,7 +541,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 `
 
-function ProcurementLayout( { role, activePage, onNavigate, onOpenAuth, currentUser, onSelectRequest, children }) {
+function ProcurementLayout( { role, activePage, onNavigate, onOpenAuth, currentUser, onSelectRequest, onSelectPayment, children }) {
 const collapsed = true
 const [theme, setTheme] = useState(() => { try { return window.localStorage.getItem('78requests-theme') || 'light' } catch { return 'light' } })
   const [employeeNotificationsRole, setEmployeeNotificationsRole] = useState('')
@@ -566,17 +567,36 @@ try { window.localStorage.setItem('78requests-theme', theme) } catch { /* Keep t
   useEffect(() => {
     if (!isApiConfigured()) { setNotifications([]); setUnreadCount(0); return undefined }
     let active = true
-    // The bell combines the latest notices with the separate unread count endpoint.
-    Promise.all([workflowApi.notifications({ page: 1, pageSize: 5 }), workflowApi.unreadCount()])
-      .then(([result, count]) => {
-        if (!active) return
-        setNotifications(apiItems(result))
-        setUnreadCount(Number(count?.count) || 0)
-        setNotificationError('')
-      })
-      .catch((error) => { if (active) setNotificationError(error.message || 'Could not load notifications.') })
-    return () => { active = false }
-  }, [role, currentUser?.id, employeeNotificationsRole])
+    const load = async () => {
+      const [itemsResult, countResult] = await Promise.allSettled([
+        workflowApi.notifications({ page: 1, pageSize: 5 }),
+        workflowApi.unreadCount(),
+      ])
+      if (!active) return
+      const errors = []
+      if (itemsResult.status === 'fulfilled') setNotifications(apiItems(itemsResult.value))
+      else errors.push(itemsResult.reason?.message || 'Could not load notifications.')
+      if (countResult.status === 'fulfilled') setUnreadCount(Number(countResult.value?.count) || 0)
+      else errors.push(countResult.reason?.message || 'Could not load the unread count.')
+      setNotificationError(errors.join(' '))
+    }
+    load()
+    // The API has no push channel. Refresh on navigation/focus and poll while visible.
+    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') load() }, 60_000)
+    const onFocus = () => load()
+    const onVisibility = () => { if (document.visibilityState === 'visible') load() }
+    const onNotificationsUpdated = () => load()
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('78requests:notifications-updated', onNotificationsUpdated)
+    return () => {
+      active = false
+      window.clearInterval(poll)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('78requests:notifications-updated', onNotificationsUpdated)
+    }
+  }, [role, currentUser?.id, activePage, employeeNotificationsRole])
 
   const markAllRead = async () => {
     setNotificationBusy(true)
@@ -585,17 +605,22 @@ try { window.localStorage.setItem('78requests-theme', theme) } catch { /* Keep t
       setNotifications((items) => items.map((item) => ({ ...item, isRead: true })))
       setUnreadCount(0)
       setNotificationError('')
+      window.dispatchEvent(new Event('78requests:notifications-updated'))
     } catch (error) { setNotificationError(error.message || 'Could not update notifications.') }
     finally { setNotificationBusy(false) }
   }
 
   const openNotification = async (item) => {
     if (!item.isRead && item.id) {
-      try { await workflowApi.markNotificationRead(item.id); setUnreadCount((count) => Math.max(0, count - 1)); setNotifications((rows) => rows.map((row) => row.id === item.id ? { ...row, isRead: true } : row)) }
+      try { await workflowApi.markNotificationRead(item.id); setUnreadCount((count) => Math.max(0, count - 1)); setNotifications((rows) => rows.map((row) => row.id === item.id ? { ...row, isRead: true } : row)); window.dispatchEvent(new Event('78requests:notifications-updated')) }
       catch (error) { setNotificationError(error.message || 'Could not update this notification.') }
     }
-    if (item.requestId) { onSelectRequest?.({ id: item.requestId }); onNavigate(role, role === 'approver' ? 'review-request' : role === 'finance' ? 'payments' : 'request-detail') }
-    else onNavigate(role, 'updates')
+    if (item.requestId) {
+      onSelectRequest?.({ id: item.requestId, requestId: item.requestId })
+      if (role === 'finance') onSelectPayment?.({ id: item.requestId, requestId: item.requestId, referenceNo: item.referenceNo, title: item.requestTitle })
+    }
+    const page = notificationPage(role, item)
+    onNavigate(role, page)
     setEmployeeNotificationsRole('')
   }
 function navButton(item, mobile = false) {

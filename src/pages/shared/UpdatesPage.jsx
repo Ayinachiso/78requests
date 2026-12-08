@@ -3,6 +3,7 @@ import { Button, PageTitle, Surface } from '../../components/ProcurementUI.jsx'
 import { workflowApi } from '../../services/workflowApi.js'
 import { useApiResource, apiItems } from '../../services/useApiResource.js'
 import { dateTime } from '../../services/requestPresentation.js'
+import { notificationPage } from '../../services/notificationNavigation.js'
 
 export default function UpdatesPage({ role, onNavigate, onSelectRequest, onSelectPayment }) {
   const resource = useApiResource(() => workflowApi.notifications({ page: 1, pageSize: 100 }), [role])
@@ -11,18 +12,18 @@ export default function UpdatesPage({ role, onNavigate, onSelectRequest, onSelec
   const rows = apiItems(resource.data)
   const markAll = async () => {
     setBusy(true); setError('')
-    try { await workflowApi.markAllNotificationsRead(); resource.reload() }
+    try { await workflowApi.markAllNotificationsRead(); resource.reload(); window.dispatchEvent(new Event('78requests:notifications-updated')) }
     catch (requestError) { setError(requestError.message || 'Notifications could not be marked as read.') }
     finally { setBusy(false) }
   }
   const open = async (item) => {
-    if (!item.isRead) {
-      try { await workflowApi.markNotificationRead(item.id); resource.reload() }
+    if (!item.isRead && item.id) {
+      try { await workflowApi.markNotificationRead(item.id); resource.reload(); window.dispatchEvent(new Event('78requests:notifications-updated')) }
       catch (requestError) { setError(requestError.message || 'This notification could not be marked as read.') }
     }
-    if (item.requestId) onSelectRequest?.({ id: item.requestId })
-    if (role === 'finance' && item.requestId) onSelectPayment?.({ id: item.requestId, referenceNo: item.referenceNo, title: item.requestTitle })
-    const page = role === 'approver' ? 'review-request' : role === 'finance' ? (item.type === 'RefundConfirmationNeeded' ? 'receipt-check' : 'payments') : 'request-detail'
+    if (item.requestId) onSelectRequest?.({ id: item.requestId, requestId: item.requestId })
+    if (role === 'finance' && item.requestId) onSelectPayment?.({ id: item.requestId, requestId: item.requestId, referenceNo: item.referenceNo, title: item.requestTitle })
+    const page = notificationPage(role, item)
     onNavigate(role, page)
   }
   return <><PageTitle title="Updates" description="Notifications from your account." actions={<Button variant="secondary" disabled={busy || rows.length === 0} onClick={markAll}>{busy ? 'Updating…' : 'Mark all read'}</Button>} />

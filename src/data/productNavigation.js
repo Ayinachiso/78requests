@@ -3,6 +3,7 @@ export const roleNavigation = {
     { id: 'home', label: 'Home', icon: 'home' },
     { id: 'people', label: 'People', icon: 'users', badge: '4' },
     { id: 'workflow', label: 'Roles & workflow', icon: 'roles' },
+    { id: 'updates', label: 'Updates', icon: 'bell' },
     { id: 'settings', label: 'Settings', icon: 'audit' },
   ],
   superadmin: [
@@ -11,6 +12,7 @@ export const roleNavigation = {
     { id: 'roles', label: 'Roles & workflow', icon: 'roles' },
     { id: 'requests', label: 'Requests', icon: 'send' },
     { id: 'audit', label: 'Audit log', icon: 'audit' },
+    { id: 'updates', label: 'Updates', icon: 'bell' },
     { id: 'settings', label: 'Settings', icon: 'audit' },
   ],
   employee: [
@@ -33,6 +35,7 @@ export const roleNavigation = {
   ],
   procurement: [
     { id: 'purchase-orders', label: 'Purchase orders', icon: 'send' },
+    { id: 'updates', label: 'Updates', icon: 'bell' },
   ],
 }
 

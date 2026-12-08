@@ -39,6 +39,7 @@ import TwoStepSetup from './pages/auth/TwoStepSetup.jsx'
 import { getSession, signOut } from './services/authApi.js'
 import { getAccessToken, isApiConfigured } from './services/apiClient.js'
 import PurchaseOrdersPage from './pages/procurement/PurchaseOrdersPage.jsx'
+import UpdatesPage from './pages/shared/UpdatesPage.jsx'
 import './styles/auth.css'
 
 function productRole(role) {
@@ -211,6 +212,7 @@ function App() {
       home: <AdminHomePage onNavigate={navigate} onInvite={() => requestInvite('admin')} currentUser={currentUser} />,
       people: <UsersPage scope="admin" inviteRequestKey={inviteRequestKey} />,
           workflow: <RolesPage scope="admin" />,
+      updates: <UpdatesPage {...roleProps} role="admin" />,
       settings: <SettingsPage scope="admin" />,
     },
     superadmin: {
@@ -220,6 +222,7 @@ function App() {
       roles: <RolesPage onNavigate={adminNavigate} />,
       requests: <RequestsPage onNavigate={adminNavigate} />,
       audit: <AuditLogPage onNavigate={adminNavigate} />,
+      updates: <UpdatesPage {...roleProps} role="superadmin" />,
       settings: <SettingsPage />,
     },
     employee: {
@@ -257,6 +260,7 @@ function App() {
     },
     procurement: {
       'purchase-orders': <PurchaseOrdersPage />,
+      updates: <UpdatesPage {...roleProps} role="procurement" />,
     },
   }
   const content = route.role === 'finance' && ['pay-out','receipt-check','after-payment','make-request'].includes(route.page)
@@ -276,6 +280,7 @@ function App() {
       onSelectRequest={roleProps.onSelectRequest}
       activePage={route.page}
       onNavigate={navigate}
+      onSelectPayment={roleProps.onSelectPayment}
       onOpenAuth={handleOpenAuth}
     >{content}</ProcurementLayout>
     {message && <div role="status" aria-live="polite" style={{ position:'fixed', zIndex:30, right:16, bottom:'max(16px,env(safe-area-inset-bottom))', maxWidth:'min(420px,calc(100vw - 32px))', padding:'13px 16px', borderRadius:15, background:'#141414', color:'#fff', boxShadow:'0 18px 50px rgba(0,0,0,.22)', font:'500 12px/1.5 Inter,sans-serif' }}>{message}</div>}
