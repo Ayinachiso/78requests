@@ -4,12 +4,14 @@ import { workflowApi } from '../../services/workflowApi.js'
 import { isApiConfigured } from '../../services/apiClient.js'
 import { apiItems } from '../../services/useApiResource.js'
 import { dateTime, requestMoney, requestReference, requestStatus, requestTitle, requestType } from '../../services/requestPresentation.js'
+import { passkeyApi } from '../../services/passkeyApi.js'
 
 function ReviewRequestPage({ onNavigate, requestId, role = 'approver' }) {
   const [request, setRequest] = useState(null)
   const [history, setHistory] = useState([])
   const [attachments, setAttachments] = useState([])
   const [stepId, setStepId] = useState('')
+  const [requiresPasskey, setRequiresPasskey] = useState(false)
   const [stepLookupError, setStepLookupError] = useState('')
   const [decision, setDecision] = useState('')
   const [reason, setReason] = useState('')
@@ -32,6 +34,7 @@ function ReviewRequestPage({ onNavigate, requestId, role = 'approver' }) {
       const actionableStep = pending.find((step) => String(step.requestId ?? step.RequestId) === String(requestId))
       const actionableStepId = actionableStep?.stepId ?? actionableStep?.StepId ?? actionableStep?.id ?? ''
       setStepId(actionableStepId)
+      setRequiresPasskey(Boolean(actionableStep?.requiresPasskey))
       setStepLookupError(pendingResult.status === 'rejected'
         ? pendingResult.reason?.message || 'Could not check whether this request is waiting for your approval.'
         : actionableStep ? '' : 'This request is not currently assigned to your approval queue. Refresh the queue or check that your account has the required approver role and position.')
@@ -45,7 +48,7 @@ function ReviewRequestPage({ onNavigate, requestId, role = 'approver' }) {
     if (decision !== 'approve' && !reason.trim()) { setError('Add a reason so the requester knows what to change.'); return }
     setSaving(true); setError('')
     try {
-      if (decision === 'approve') await workflowApi.approve(stepId, reason.trim() ? { comment: reason.trim() } : {})
+      if (decision === 'approve') await passkeyApi.runProtectedAction('ApproveStep', stepId, (confirmation) => workflowApi.approve(stepId, reason.trim() ? { comment: reason.trim() } : {}, confirmation), requiresPasskey)
       if (decision === 'return') await workflowApi.returnForChanges(stepId, reason.trim())
       if (decision === 'reject') await workflowApi.reject(stepId, reason.trim())
       onNavigate(role, 'approvals')

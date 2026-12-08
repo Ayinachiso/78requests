@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Button, Field, StatusPill } from '../../components/ProcurementUI.jsx'
 import { workflowApi } from '../../services/workflowApi.js'
-import { requestMoney, requestReference, requestTitle, dateTime } from '../../services/requestPresentation.js'
+import { requestReference, requestTitle, dateTime } from '../../services/requestPresentation.js'
+import { passkeyApi } from '../../services/passkeyApi.js'
 
 function ReceiptCheckPage({ onNavigate, payment }) {
   const [detail, setDetail] = useState(null)
@@ -23,9 +24,19 @@ function ReceiptCheckPage({ onNavigate, payment }) {
   const reconcile = async (event) => {
     event.preventDefault(); setSaving(true); setError(''); setSuccess('')
     try {
-      const result = await workflowApi.reconcile(payment.id, { amountSpent: Number(amountSpent), resolutionNote: resolutionNote.trim() || null, refundEvidence: refundEvidence.trim() || null })
+      const body = { amountSpent: Number(amountSpent), resolutionNote: resolutionNote.trim() || null, refundEvidence: refundEvidence.trim() || null }
+      const result = await passkeyApi.runProtectedAction('Reconcile', payment.id, (confirmation) => workflowApi.reconcile(payment.id, body, confirmation))
       setDetail((value) => ({ ...value, reconciliation: result })); setSuccess('Reconciliation saved by the API.')
     } catch (requestError) { setError(requestError.message || 'Reconciliation could not be saved.') }
+    finally { setSaving(false) }
+  }
+  const confirmRefund = async () => {
+    setSaving(true); setError(''); setSuccess('')
+    try {
+      const result = await passkeyApi.runProtectedAction('ConfirmRefund', payment.id, (confirmation) => workflowApi.confirmRefund(payment.id, confirmation))
+      setDetail((current) => ({ ...current, reconciliation: result, refunds: (current.refunds || []).map((refund) => refund.status === 'Reported' ? { ...refund, status: 'Confirmed', confirmedAt: new Date().toISOString() } : refund), status: 'Completed' }))
+      setSuccess('Refund confirmed and reconciliation completed.')
+    } catch (requestError) { setError(requestError.message || 'Refund confirmation could not be saved.') }
     finally { setSaving(false) }
   }
   const currency = detail?.currency || 'NGN'
@@ -43,6 +54,7 @@ function ReceiptCheckPage({ onNavigate, payment }) {
         {hasPayments ? <div className="finance-list">{detail.payments.map((row) => <div className="finance-payment-row" key={row.id}><span className="finance-row-copy"><b>{money(row.amount)} · {row.status}</b><span>{row.reference || 'No reference'} · {dateTime(row.completedAt || row.initiatedAt)}</span></span></div>)}</div> : <p>No payment records have been returned.</p>}
         <h3 className="finance-detail-heading">Reconciliation</h3>
         {detail.reconciliation ? <div className="finance-details-grid">{[['Amount disbursed', money(detail.reconciliation.amountDisbursed)], ['Amount spent', money(detail.reconciliation.amountSpent)], ['Difference', money(detail.reconciliation.difference)], ['Status', detail.reconciliation.status], ['Reviewed', dateTime(detail.reconciliation.reviewedAt)], ['Resolution note', detail.reconciliation.resolutionNote]].filter(([, value]) => value).map(([label, value]) => <div key={label}><span>{label}</span><b>{value}</b></div>)}</div> : <p>No reconciliation record has been returned yet.</p>}
+        {detail.refunds?.length > 0 && <><h3 className="finance-detail-heading">Reported refunds</h3>{detail.refunds.map((refund) => <div key={refund.id} className="finance-details-grid"><div><span>Amount</span><b>{money(refund.amount)}</b></div><div><span>Status</span><b>{refund.status}</b></div>{refund.proof && <div className="finance-detail-wide"><span>Evidence</span><b>{refund.proof}</b></div>}</div>)}{detail.refunds.some((refund) => refund.status === 'Reported') && <Button disabled={saving} onClick={confirmRefund}>{saving ? 'Confirming…' : 'Confirm reported refund'}</Button>}</>}
         {detail.status === 'AwaitingReconciliation' && <form onSubmit={reconcile} className="finance-sticky-actions"><Field label={`Amount spent (${currency})`} type="number" min="0" step="0.01" value={amountSpent} onChange={(event) => setAmountSpent(event.target.value)} required/><Field label="Resolution note (optional)" value={resolutionNote} onChange={(event) => setResolutionNote(event.target.value)}/><Field label="Refund evidence (required when funds remain)" value={refundEvidence} onChange={(event) => setRefundEvidence(event.target.value)}/><Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save reconciliation'}</Button></form>}
         {success && <p role="status">{success}</p>}
         <p className="finance-footnote">The API records reconciliation decisions. This interface does not perform a bank transfer.</p>

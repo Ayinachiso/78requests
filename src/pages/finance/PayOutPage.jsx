@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Field, StatusPill, Notice } from '../../components/ProcurementUI.jsx'
 import { workflowApi } from '../../services/workflowApi.js'
-import { requestMoney, requestReference, requestTitle, dateTime } from '../../services/requestPresentation.js'
+import { requestReference, requestTitle, dateTime } from '../../services/requestPresentation.js'
+import { passkeyApi } from '../../services/passkeyApi.js'
 
 function PayOutPage({ onNavigate, payment, onSelectPayment }) {
   const requestId = payment?.id
@@ -35,7 +36,8 @@ function PayOutPage({ onNavigate, payment, onSelectPayment }) {
     if (!Number.isFinite(value) || value <= 0 || value > remaining) { setError('Enter an amount greater than zero and no more than the remaining approved amount.'); return }
     setSaving(true); setError('')
     try {
-      const result = await workflowApi.recordPayment(requestId, { idempotencyKey: crypto.randomUUID(), amount: value, currency: detail.currency, reference: reference.trim() || null })
+      const body = { idempotencyKey: crypto.randomUUID(), amount: value, currency: detail.currency, reference: reference.trim() || null }
+      const result = await passkeyApi.runProtectedAction('RecordPayment', requestId, (confirmation) => workflowApi.recordPayment(requestId, body, confirmation))
       onSelectPayment?.({ ...detail, recordedPayment: result })
       onNavigate('finance', 'after-payment')
     } catch (requestError) { setError(requestError.message || 'The payment record could not be saved.') }
@@ -53,6 +55,7 @@ function PayOutPage({ onNavigate, payment, onSelectPayment }) {
       {detail && <>
         <h2 className="finance-drawer-title">{requestTitle(detail)}</h2>
         <div className="finance-status-line"><StatusPill>{detail.status}</StatusPill><b>{money(detail.totalAmount)}</b></div>
+        {detail.purchaseOrder && <Notice>Paying vendor {detail.purchaseOrder.vendorName} against purchase order {detail.purchaseOrder.poNumber}.</Notice>}
         <Notice>Record a payment after the funds have been sent through Bank78. This API action records the payment and its reference; it does not initiate a bank transfer.</Notice>
         {!confirm ? <>
           <h3 className="finance-detail-heading">Approved items</h3>
