@@ -70,7 +70,7 @@ function Login({ onSetupRequired, onSignedIn, onForgotPassword, onTwoStepChallen
       } else if (result.requiresTwoStepSetup) {
         onTwoStepSetupRequired?.({ email: normalizedEmail, user: result.user })
       } else {
-        onSignedIn(normalizedEmail, result.user?.roles?.[0], result.user)
+        onSignedIn(normalizedEmail, result.user?.roles, result.user)
       }
     } catch (submitError) {
       setError(submitError.message || 'We could not sign you in. Try again.')

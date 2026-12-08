@@ -106,7 +106,7 @@ function App() {
     let active = true
     getSession().then((user) => {
       if (!active || !user?.email) return
-      const nextRole = productRole(user.role)
+      const nextRole = productRole(user.roles || user.role)
       setSignedInEmail(user.email)
       setCurrentUser(user)
       setAuthTargetRole(nextRole)
