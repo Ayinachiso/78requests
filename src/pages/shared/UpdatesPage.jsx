@@ -4,7 +4,7 @@ import { workflowApi } from '../../services/workflowApi.js'
 import { useApiResource, apiItems } from '../../services/useApiResource.js'
 import { dateTime } from '../../services/requestPresentation.js'
 
-export default function UpdatesPage({ role, onNavigate, onSelectRequest }) {
+export default function UpdatesPage({ role, onNavigate, onSelectRequest, onSelectPayment }) {
   const resource = useApiResource(() => workflowApi.notifications({ page: 1, pageSize: 100 }), [role])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -21,7 +21,8 @@ export default function UpdatesPage({ role, onNavigate, onSelectRequest }) {
       catch (requestError) { setError(requestError.message || 'This notification could not be marked as read.') }
     }
     if (item.requestId) onSelectRequest?.({ id: item.requestId })
-    const page = role === 'approver' ? 'review-request' : role === 'finance' ? 'payments' : 'request-detail'
+    if (role === 'finance' && item.requestId) onSelectPayment?.({ id: item.requestId, referenceNo: item.referenceNo, title: item.requestTitle })
+    const page = role === 'approver' ? 'review-request' : role === 'finance' ? (item.type === 'RefundConfirmationNeeded' ? 'receipt-check' : 'payments') : 'request-detail'
     onNavigate(role, page)
   }
   return <><PageTitle title="Updates" description="Notifications from your account." actions={<Button variant="secondary" disabled={busy || rows.length === 0} onClick={markAll}>{busy ? 'Updating…' : 'Mark all read'}</Button>} />

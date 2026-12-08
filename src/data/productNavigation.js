@@ -31,9 +31,12 @@ export const roleNavigation = {
     { id: 'breakdown', label: 'Breakdown', icon: 'audit' },
     { id: 'updates', label: 'Updates', icon: 'bell', badge: '4' },
   ],
+  procurement: [
+    { id: 'purchase-orders', label: 'Purchase orders', icon: 'send' },
+  ],
 }
 
-export const roleLabels = { superadmin: 'Super Admin', admin: 'Admin', employee: 'Employee', approver: 'Approver', finance: 'Finance Officer' }
+export const roleLabels = { superadmin: 'Super Admin', admin: 'Admin', employee: 'Employee', approver: 'Approver', finance: 'Finance Officer', procurement: 'Procurement Officer' }
 
 export const authScreens = ['setup', 'password', 'verification', 'sign-in', 'forgot-password', 'reset-password']
 export const extraRolePages = {
@@ -47,7 +50,7 @@ export function normalizeRoute(hash) {
   if (!path || path === 'overview') return { role: 'superadmin', page: 'overview' }
   if (authScreens.includes(path.replace('auth/', ''))) return { role: 'auth', page: path.replace('auth/', '') }
   const [role, page] = path.split('/')
-  const landingPages = { superadmin: 'overview', admin: 'home', employee: 'home', approver: 'home', finance: 'home' }
+  const landingPages = { superadmin: 'overview', admin: 'home', employee: 'home', approver: 'home', finance: 'home', procurement: 'purchase-orders' }
   const valid = roleNavigation[role]?.some((item) => item.id === page) || extraRolePages[role]?.includes(page) || (page === 'approvals' && ['employee', 'finance'].includes(role))
   return valid ? { role, page } : { role: landingPages[role] ? role : 'superadmin', page: landingPages[role] || 'overview' }
 }
