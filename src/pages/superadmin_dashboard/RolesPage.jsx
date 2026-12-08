@@ -13,6 +13,8 @@ function RolesPage({ scope = 'superadmin' }) {
   const [roles, setRoles] = useState([])
   const [permissions, setPermissions] = useState([])
   const [categories, setCategories] = useState([])
+  const [positionOptions, setPositionOptions] = useState([])
+  const [users, setUsers] = useState([])
   const [rules, setRules] = useState([])
   const [delegations, setDelegations] = useState([])
   const [hierarchies, setHierarchies] = useState([])
@@ -23,6 +25,11 @@ function RolesPage({ scope = 'superadmin' }) {
   const [notice, setNotice] = useState('')
   const [categoryEdits, setCategoryEdits] = useState({})
   const [savingCategory, setSavingCategory] = useState('')
+  const [roleEdits, setRoleEdits] = useState({})
+  const [ruleForm, setRuleForm] = useState(null)
+  const [delegationForm, setDelegationForm] = useState(null)
+  const [busyId, setBusyId] = useState('')
+  const [hierarchyEdits, setHierarchyEdits] = useState({})
 
   useEffect(() => {
     if (!isApiConfigured()) { setLoading(false); return undefined }
@@ -35,9 +42,11 @@ function RolesPage({ scope = 'superadmin' }) {
         managementApi.listRequestCategories(true),
         managementApi.listApprovalRules(),
         managementApi.listDelegations(),
+        managementApi.listPositions(),
+        managementApi.listUsers({ status: 'Active', page: 1, pageSize: 100 }),
       ])
       if (!active) return
-      const [departmentResult, roleResult, permissionResult, categoryResult, ruleResult, delegationResult] = results
+      const [departmentResult, roleResult, permissionResult, categoryResult, ruleResult, delegationResult, positionResult, userResult] = results
       const failures = []
       const read = (result, label, setter) => {
         if (result.status === 'fulfilled') setter(apiItems(result.value))
@@ -49,6 +58,8 @@ function RolesPage({ scope = 'superadmin' }) {
       read(categoryResult, 'Request categories', setCategories)
       read(ruleResult, 'Approval rules', setRules)
       read(delegationResult, 'Delegations', setDelegations)
+      if (positionResult.status === 'fulfilled') setPositionOptions(apiItems(positionResult.value))
+      if (userResult.status === 'fulfilled') setUsers(apiItems(userResult.value))
 
       const departmentRows = departmentResult.status === 'fulfilled' ? apiItems(departmentResult.value) : []
       const hierarchyResults = await Promise.allSettled(departmentRows.map((department) => managementApi.getDepartmentApprovalHierarchy(department.id)))
@@ -71,6 +82,7 @@ function RolesPage({ scope = 'superadmin' }) {
 
   const visibleTabs = scope === 'admin' ? tabs.filter((tab) => tab !== 'Security') : tabs
   const positions = hierarchies.flatMap((hierarchy) => (hierarchy.positions || []).map((position) => ({ ...position, departmentId: hierarchy.departmentId, departmentName: hierarchy.departmentName })))
+  const inputStyle = { minHeight: 38, padding: '7px 10px', border: '1px solid var(--line)', borderRadius: 9, background: 'var(--surface)', color: 'var(--ink)', font: 'inherit' }
   const section = (title, hint, rows, render) => <Panel>
     <h2 style={{ margin: '0 0 5px', fontFamily: 'Sora, Inter, sans-serif', fontSize: 18 }}>{title}</h2>
     <p style={{ margin: '0 0 14px', color: 'var(--muted)', fontSize: 12 }}>{hint}</p>
@@ -106,6 +118,87 @@ function RolesPage({ scope = 'superadmin' }) {
     finally { setSavingCategory('') }
   }
 
+  async function saveRole(role) {
+    const permissions = roleEdits[role.id] ?? (role.permissions || []).map((item) => typeof item === 'string' ? item : item.code).filter(Boolean)
+    setBusyId(`role:${role.id}`); setNotice('')
+    try {
+      const result = await managementApi.updateRolePermissions(role.id, { permissions, reason: 'Updated from Roles & workflow' })
+      if (result?.kind || result?.status === 202) { setNotice('Role permission change sent to the Super Admin for approval.'); return }
+      setRoles((current) => current.map((item) => item.id === role.id ? { ...item, permissions } : item))
+      setRoleEdits((current) => { const next = { ...current }; delete next[role.id]; return next })
+      setNotice(`${role.name} permissions saved.`)
+    } catch (error) { setErrors((current) => [...current, error.message || 'Could not save role permissions.']) }
+    finally { setBusyId('') }
+  }
+
+  async function createRule(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const departmentId = form.get('departmentId') || null
+    const categoryId = form.get('categoryId') || null
+    const minAmount = form.get('minAmount') ? Number(form.get('minAmount')) : null
+    const maxAmount = form.get('maxAmount') ? Number(form.get('maxAmount')) : null
+    setBusyId('rule:new')
+    try {
+      const payload = { categoryId, departmentId, requestType: form.get('requestType') || null, minAmount, maxAmount, finalLevel: Number(form.get('finalLevel')), requiresReconciliation: form.get('requiresReconciliation') === 'on', whenLastApproverAway: form.get('whenLastApproverAway'), reason: 'Configured from Roles & workflow' }
+      const result = ruleForm?.id ? await managementApi.updateApprovalRule(ruleForm.id, payload) : await managementApi.createApprovalRule(payload)
+      if (result?.kind || result?.status === 202) setNotice('Approval rule sent to the Super Admin for approval.')
+      else { setRules((current) => ruleForm?.id ? current.map((item) => item.id === ruleForm.id ? result : item) : [...current, result]); setNotice(ruleForm?.id ? 'Approval rule updated.' : 'Approval rule created.') }
+      setRuleForm(null)
+    } catch (error) { setErrors((current) => [...current, error.message || 'Could not create approval rule.']) }
+    finally { setBusyId('') }
+  }
+
+  async function deactivateRule(rule) {
+    if (!window.confirm('Switch off this approval rule? It will not affect requests already submitted.')) return
+    setBusyId(`rule:${rule.id}`)
+    try {
+      await managementApi.deleteApprovalRule(rule.id)
+      setRules((current) => current.map((item) => item.id === rule.id ? { ...item, isActive: false } : item))
+      setNotice('Approval rule switched off.')
+    } catch (error) { setErrors((current) => [...current, error.message || 'Could not switch off this rule.']) }
+    finally { setBusyId('') }
+  }
+
+  async function createDelegation(event) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusyId('delegation:new')
+    try {
+      const result = await managementApi.createDelegation({ fromUserId: form.get('fromUserId'), toUserId: form.get('toUserId'), startsAt: new Date(form.get('startsAt')).toISOString(), endsAt: new Date(form.get('endsAt')).toISOString(), reason: form.get('reason') })
+      setDelegations((current) => [result, ...current]); setDelegationForm(null); setNotice('Delegation created.')
+    } catch (error) { setErrors((current) => [...current, error.message || 'Could not create delegation.']) }
+    finally { setBusyId('') }
+  }
+
+  async function endDelegation(item) {
+    setBusyId(`delegation:${item.id}`)
+    try {
+      await managementApi.endDelegation(item.id)
+      setDelegations((current) => current.map((entry) => entry.id === item.id ? { ...entry, status: 'Ended' } : entry))
+      setNotice('Delegation ended.')
+    } catch (error) { setErrors((current) => [...current, error.message || 'Could not end delegation.']) }
+    finally { setBusyId('') }
+  }
+
+  function ladderFor(hierarchy) {
+    return hierarchyEdits[hierarchy.departmentId] ?? (hierarchy.positions || []).map((item) => ({ positionId: item.positionId, scope: item.scope || 'Department' }))
+  }
+
+  async function saveLadder(hierarchy) {
+    const rungs = ladderFor(hierarchy)
+    setBusyId(`ladder:${hierarchy.departmentId}`); setNotice('')
+    try {
+      const result = await managementApi.updateDepartmentApprovalHierarchy(hierarchy.departmentId, { rungs })
+      if (result?.kind || result?.status === 202) { setNotice('Department approval ladder sent to the Super Admin for approval.'); return }
+      const positions = result.positions || []
+      setHierarchies((current) => current.map((item) => item.departmentId === hierarchy.departmentId ? { ...item, ...result, positions } : item))
+      setHierarchyEdits((current) => { const next = { ...current }; delete next[hierarchy.departmentId]; return next })
+      setNotice(`${hierarchy.departmentName} approval ladder saved.`)
+    } catch (error) { setErrors((current) => [...current, error.message || 'Could not save the department ladder.']) }
+    finally { setBusyId('') }
+  }
+
   return <>
     <PageHeader title="Roles & workflow" description="View the departments, access rules, and approval configuration returned by the service." />
     {errors.length > 0 && <div role="alert" style={{ margin: '0 0 14px', padding: '11px 14px', borderRadius: 12, background: 'var(--error-bg)', color: 'var(--error-text)', fontSize: 12 }}>
@@ -117,21 +210,22 @@ function RolesPage({ scope = 'superadmin' }) {
     <div role="tabpanel" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,360px),1fr))', gap: 14 }}>
       {activeTab === 'Organisation' && <>
         {section('Departments', 'Departments configured for this company.', departments, (department) => <><b>{department.name}</b><p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 11 }}>{department.userCount ?? 0} people{department.isActive === false ? ' · Inactive' : ''}</p></>)}
-        {section('Reporting lines', 'Approval positions configured in each department hierarchy.', positions, (position) => <><b>{position.departmentName} · {position.position}</b><p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 11 }}>Level {position.level}</p></>)}
+        {hierarchies.map((hierarchy) => { const rungs = ladderFor(hierarchy); const update = (next) => setHierarchyEdits((current) => ({ ...current, [hierarchy.departmentId]: next })); return <Panel key={hierarchy.departmentId}><h2 style={{ margin: '0 0 5px', fontSize: 17 }}>{hierarchy.departmentName} approval ladder</h2><p style={{ margin: '0 0 12px', color: 'var(--muted)', fontSize: 11 }}>Order approvers from the first stage to the final stage. Bank scope lets approvers act across departments.</p>{rungs.map((rung, index) => <div key={`${hierarchy.departmentId}-${index}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px,1fr) minmax(120px,.6fr) auto', gap: 7, marginBottom: 7 }}><select aria-label={`Approver position ${index + 1}`} value={rung.positionId} onChange={(event) => update(rungs.map((item, i) => i === index ? { ...item, positionId: event.target.value } : item))} style={inputStyle}>{positionOptions.map((position) => <option key={position.id} value={position.id}>{position.title || position.name}</option>)}</select><select aria-label={`Scope ${index + 1}`} value={rung.scope || 'Department'} onChange={(event) => update(rungs.map((item, i) => i === index ? { ...item, scope: event.target.value } : item))} style={inputStyle}><option value="Department">Department</option><option value="Bank">Bank</option></select><div style={{ display: 'flex', gap: 3 }}><button type="button" aria-label="Move earlier" disabled={index === 0} onClick={() => { const next = [...rungs]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; update(next) }} style={inputStyle}>↑</button><button type="button" aria-label="Move later" disabled={index === rungs.length - 1} onClick={() => { const next = [...rungs]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; update(next) }} style={inputStyle}>↓</button><button type="button" aria-label="Remove position" onClick={() => update(rungs.filter((_, i) => i !== index))} style={inputStyle}>×</button></div></div>)}<div style={{ display: 'flex', gap: 8, marginTop: 10 }}><button type="button" onClick={() => update([...rungs, { positionId: positionOptions.find((item) => !rungs.some((rung) => rung.positionId === item.id))?.id || positionOptions[0]?.id || '', scope: 'Department' }])} disabled={!positionOptions.length} style={inputStyle}>+ Add stage</button><button type="button" onClick={() => saveLadder(hierarchy)} disabled={busyId === `ladder:${hierarchy.departmentId}` || !rungs.length || rungs.some((item) => !item.positionId)} style={inputStyle}>{busyId === `ladder:${hierarchy.departmentId}` ? 'Saving…' : 'Save ladder'}</button></div></Panel> })}
       </>}
       {activeTab === 'Permissions' && <>
-        {section('Roles', 'Role definitions returned by the API.', roles, (role) => <><b>{role.name}</b><p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 11 }}>{role.description || ''}</p><p style={{ margin: '6px 0 0', color: 'var(--muted)', fontSize: 11 }}>{(role.permissions || []).map((item) => typeof item === 'string' ? item : item.code || item.name).filter(Boolean).join(' · ') || 'No permissions returned'}</p></>)}
+        {section('Roles', 'Edit the permission set for each role. The API applies permission and approval rules.', roles, (role) => { const current = roleEdits[role.id] ?? (role.permissions || []).map((item) => typeof item === 'string' ? item : item.code).filter(Boolean); const fixed = role.name?.toLowerCase() === 'super admin'; return <><b>{role.name}</b><p style={{ margin: '4px 0 10px', color: 'var(--muted)', fontSize: 11 }}>{role.description || ''}</p>{!fixed && <><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 7 }}>{permissions.filter((permission) => !permission.superAdminOnly).map((permission) => { const code = permission.code || permission.name; return <label key={code} style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--muted)', fontSize: 11 }}><input type="checkbox" checked={current.includes(code)} onChange={(event) => setRoleEdits((edits) => ({ ...edits, [role.id]: event.target.checked ? [...current, code] : current.filter((item) => item !== code) }))} />{code}</label> })}</div><button type="button" disabled={busyId === `role:${role.id}`} onClick={() => saveRole(role)} style={{ ...inputStyle, marginTop: 10, cursor: 'pointer' }}>{busyId === `role:${role.id}` ? 'Saving…' : 'Save permissions'}</button></>}{fixed && <p style={{ color: 'var(--muted)', fontSize: 11 }}>The Super Admin role is fixed by the backend.</p>}</>})}
         {section('Permission definitions', 'Permissions the service makes available.', permissions, (permission) => <><b>{permission.code || permission.name}</b><p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 11 }}>{permission.description || ''}</p></>)}
       </>}
       {activeTab === 'Approval rules' && <>
+        <Panel><h2 style={{ margin: '0 0 7px', fontSize: 17 }}>Rule controls</h2><p style={{ margin: '0 0 10px', color: 'var(--muted)', fontSize: 12 }}>Create or edit ladder-based approval routes and switch off rules.</p><button type="button" onClick={() => setRuleForm((current) => current ? null : {})} style={inputStyle}>+ New approval rule</button>{ruleForm && <form onSubmit={createRule} style={{ display: 'grid', gap: 8, marginTop: 12 }}><select name="categoryId" defaultValue={ruleForm.categoryId || ''} style={inputStyle}><option value="">All categories</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><select name="departmentId" defaultValue={ruleForm.departmentId || ''} style={inputStyle}><option value="">All departments</option>{departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><select name="requestType" defaultValue={ruleForm.requestType ?? ''} style={inputStyle}><option value="">Both request types</option><option value="Procurement">Procurement</option><option value="General">General</option></select><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}><input name="minAmount" type="number" min="0" placeholder="Minimum amount" defaultValue={ruleForm.minAmount ?? ''} style={inputStyle} /><input name="maxAmount" type="number" min="0" placeholder="Maximum amount (optional)" defaultValue={ruleForm.maxAmount ?? ''} style={inputStyle} /></div><label style={{ fontSize: 12 }}>Final approval level<input name="finalLevel" type="number" required min="1" max="10" defaultValue={ruleForm.finalLevel ?? 3} style={{ ...inputStyle, display: 'block', width: '100%', marginTop: 4 }} /></label><select name="whenLastApproverAway" defaultValue={ruleForm.whenLastApproverAway || 'GoUpLadder'} style={inputStyle}><option value="GoUpLadder">If final approver is away: go up ladder</option><option value="EndAtPrevious">End at previous approver</option><option value="Refuse">Refuse submission</option></select><label style={{ display: 'flex', gap: 7, fontSize: 12 }}><input name="requiresReconciliation" type="checkbox" defaultChecked={Boolean(ruleForm.requiresReconciliation)} />Require finance reconciliation</label><div style={{ display: 'flex', gap: 8 }}><button disabled={busyId === 'rule:new'} style={inputStyle}>{busyId === 'rule:new' ? 'Saving…' : ruleForm.id ? 'Save rule' : 'Create rule'}</button><button type="button" onClick={() => setRuleForm(null)} style={inputStyle}>Cancel</button></div></form>}</Panel>
         {section('Request categories', 'Choose whether Finance pays the requester or a vendor ordered by Procurement.', categories, (category) => <><b>{category.name}</b><p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 11 }}>{category.description || ''}</p><div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 9 }}><label style={{ display: 'grid', gap: 4, fontSize: 11 }}>Purchasing route<select value={(categoryEdits[category.id]?.purchasedBy ?? category.purchasedBy) || 'Requester'} onChange={(event) => setCategoryEdits((current) => ({ ...current, [category.id]: { ...(current[category.id] || category), purchasedBy: event.target.value } }))} style={{ padding: '7px 10px', border: '1px solid var(--line)', borderRadius: 9, background: 'var(--surface)', color: 'var(--ink)' }}><option value="Requester">Requester buys</option><option value="ProcurementOfficer">Procurement orders from vendor</option></select></label><button type="button" disabled={savingCategory === category.id} onClick={() => saveCategory(category)} style={{ marginTop: 16, padding: '7px 12px', border: '1px solid var(--line)', borderRadius: 9, background: 'var(--surface)', color: 'var(--ink)', cursor: 'pointer' }}>{savingCategory === category.id ? 'Saving…' : 'Save'}</button></div></>)}
         {section('Approval rules', 'Rules the API applies to new requests.', rules, (rule) => {
           const category = categories.find((item) => item.id === rule.categoryId)
           const department = departments.find((item) => item.id === rule.departmentId)
-          return <><b>{requestTypeName(rule.requestType)}{category?.name ? ` · ${category.name}` : ''}</b><p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 11 }}>{department?.name || (rule.departmentId ? `Department ${rule.departmentId}` : 'All departments')} · Minimum: {rule.minAmount ?? '—'} · Maximum: {rule.maxAmount ?? '—'} · Final level: {rule.finalLevel ?? '—'} · {rule.isActive === false ? 'Inactive' : 'Active'}</p></>
+          return <><b>{requestTypeName(rule.requestType)}{category?.name ? ` · ${category.name}` : ''}</b><p style={{ margin: '4px 0 8px', color: 'var(--muted)', fontSize: 11 }}>{department?.name || (rule.departmentId ? `Department ${rule.departmentId}` : 'All departments')} · Minimum: {rule.minAmount ?? '—'} · Maximum: {rule.maxAmount ?? '—'} · Final level: {rule.finalLevel ?? (rule.steps?.length ? `${rule.steps.length}-step custom route` : '—')} · {rule.isActive === false ? 'Inactive' : 'Active'}</p>{rule.isActive !== false && <div style={{ display: 'flex', gap: 7 }}>{!rule.steps?.length && <button type="button" onClick={() => setRuleForm(rule)} style={inputStyle}>Edit</button>}<button type="button" disabled={busyId === `rule:${rule.id}`} onClick={() => deactivateRule(rule)} style={inputStyle}>{busyId === `rule:${rule.id}` ? 'Saving…' : 'Switch off rule'}</button></div>}</>
         })}
       </>}
-      {activeTab === 'Delegation' && section('Delegations', 'Delegation records returned for your account.', delegations, (item) => <><b>{item.fromUser?.fullName || item.fromUserName || item.fromUserId || '—'} → {item.toUser?.fullName || item.toUserName || item.toUserId || '—'}</b><p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: 11 }}>{item.startsAt || ''} – {item.endsAt || ''} · {item.status || ''}</p></>)}
+      {activeTab === 'Delegation' && <><Panel><h2 style={{ margin: '0 0 8px', fontSize: 17 }}>Delegation controls</h2><button type="button" onClick={() => setDelegationForm((current) => current ? null : true)} style={inputStyle}>+ New delegation</button>{delegationForm && <form onSubmit={createDelegation} style={{ display: 'grid', gap: 8, marginTop: 12 }}><select name="fromUserId" required style={inputStyle}><option value="">Approver to delegate for</option>{users.map((user) => <option key={user.id} value={user.id}>{user.fullName || user.name || user.email}</option>)}</select><select name="toUserId" required style={inputStyle}><option value="">Delegate</option>{users.map((user) => <option key={user.id} value={user.id}>{user.fullName || user.name || user.email}</option>)}</select><input name="startsAt" type="datetime-local" required style={inputStyle} /><input name="endsAt" type="datetime-local" required style={inputStyle} /><input name="reason" required placeholder="Reason" style={inputStyle} /><button disabled={busyId === 'delegation:new'} style={inputStyle}>{busyId === 'delegation:new' ? 'Saving…' : 'Create delegation'}</button></form>}</Panel>{section('Delegations', 'Delegations configured for this account or organisation.', delegations, (item) => <><b>{item.fromUser?.fullName || item.fromUserName || item.fromUserId || '—'} → {item.toUser?.fullName || item.toUserName || item.toUserId || '—'}</b><p style={{ margin: '4px 0 8px', color: 'var(--muted)', fontSize: 11 }}>{item.startsAt || ''} – {item.endsAt || ''} · {item.status || ''}</p>{!['Ended', 'Cancelled', 'Expired'].includes(item.status) && <button type="button" disabled={busyId === `delegation:${item.id}`} onClick={() => endDelegation(item)} style={inputStyle}>End delegation</button>}</>)}</>}
       {activeTab === 'Security' && section('Approval position security', 'Choose which approval stages require a passkey and whether an unavailable approver can be bypassed.', positions, (position) => { const edit = positionEdits[position.positionId] || position; return <><b>{position.departmentName} · {position.position}</b><div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginTop: 10 }}><label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12 }}><input type="checkbox" checked={Boolean(edit.requiresPasskey)} onChange={(event) => setPositionEdits((current) => ({ ...current, [position.positionId]: { ...edit, requiresPasskey: event.target.checked } }))} />Require passkey</label><label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12 }}><input type="checkbox" checked={Boolean(edit.canBeBypassed)} onChange={(event) => setPositionEdits((current) => ({ ...current, [position.positionId]: { ...edit, canBeBypassed: event.target.checked } }))} />Allow bypass if unavailable</label><button type="button" disabled={savingPosition === position.positionId} onClick={() => savePosition(position)} style={{ padding: '7px 12px', border: '1px solid var(--line)', borderRadius: 10, background: 'var(--surface)', color: 'var(--ink)', cursor: 'pointer' }}>{savingPosition === position.positionId ? 'Saving…' : 'Save'}</button></div><p style={{ margin: '7px 0 0', color: 'var(--muted)', fontSize: 11 }}>Role: {position.suggestedRole || '—'} · Current: passkey {position.requiresPasskey ? 'required' : 'not required'} · bypass {position.canBeBypassed ? 'allowed' : 'not allowed'}</p></> })}
     </div>
   </>
