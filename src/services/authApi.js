@@ -1,4 +1,5 @@
-import { apiRequest, clearAccessToken, getAccessToken, getRefreshToken, setAuthTokens } from './apiClient.js'
+import { apiRequest, clearAccessToken, getAccessToken, setAuthTokens } from './apiClient.js'
+import { createDeviceProof } from './deviceProof.js'
 
 const endpoints = {
   login: import.meta.env.VITE_AUTH_LOGIN_ENDPOINT || '/api/auth/login',
@@ -12,19 +13,17 @@ const endpoints = {
 export async function signIn(email, password) {
   const normalizedEmail = email.trim().toLowerCase()
   // Login returns short-lived tokens; keep them in memory and load permissions from /me.
-  const result = await apiRequest(endpoints.login, { method: 'POST', auth: false, body: { email: normalizedEmail, password } })
+  const loginUrl = new URL(endpoints.login, import.meta.env.DEV ? window.location.origin : (import.meta.env.VITE_API_BASE_URL || window.location.origin)).toString()
+  const proof = await createDeviceProof('POST', loginUrl)
+  const result = await apiRequest(endpoints.login, { method: 'POST', auth: false, credentials: 'include', headers: { DPoP: proof }, body: { email: normalizedEmail, password } })
+  if (result?.mfaRequired) return { ...result, requiresTwoStepVerification: true, email: normalizedEmail }
   if (!result?.accessToken) throw new Error('The API did not return an access token. Check the backend response.')
-  setAuthTokens({ access: result.accessToken, refresh: result.refreshToken, expiresAtUtc: result.expiresAtUtc, refreshExpiresAtUtc: result.refreshTokenExpiresAtUtc })
-
-  if (result.mfaRequired || result.requiresTwoStepVerification) {
-    clearAccessToken()
-    throw new Error('Two-step sign-in is not available in the current backend API. Ask the backend team when MFA endpoints are ready.')
-  }
+  setAuthTokens({ access: result.accessToken, refreshAvailable: result.canRefresh })
   if (result.mustChangePassword) return { ...result, requiresAccountSetup: true }
 
   const user = await getSession()
   if (!user) throw new Error('Your credentials were accepted, but the API did not return your account details. Please sign in again.')
-  return { ...result, user }
+  return { ...result, user, requiresTwoStepSetup: Boolean(result.twoFactorSetupRequired) }
 }
 
 /** First-login password change; the backend identifies the user from the bearer token. */
@@ -33,8 +32,9 @@ export async function setPassword({ temporaryPassword, newPassword }) {
     method: 'POST',
     body: { currentPassword: temporaryPassword, newPassword },
   })
-  // The API revokes refresh tokens, but the current access token remains valid until expiry.
-  return {}
+  // Password changes revoke all sessions; send the person back through sign-in.
+  clearAccessToken()
+  return { reauthenticate: true }
 }
 
 export async function acceptInvitation({ token, newPassword }) {
@@ -68,15 +68,27 @@ export async function getSession() {
 
 /** Revoke the refresh token where possible, then clear the in-memory session. */
 export async function signOut() {
-  const activeRefreshToken = getRefreshToken()
-  if (activeRefreshToken) {
-    try { await apiRequest('/api/auth/logout', { method: 'POST', auth: false, body: { refreshToken: activeRefreshToken } }) }
-    catch { /* Always clear the local session even when the API is offline. */ }
-  }
+  try { await apiRequest('/api/auth/logout', { method: 'POST', auth: false, credentials: 'include' }) }
+  catch { /* Always clear the local session even when the API is offline. */ }
   clearAccessToken()
 }
 
-export async function beginTwoStepSetup() { throw new Error('Two-step setup is not yet available in the backend.') }
-export async function verifyTwoStepSetup() { throw new Error('Two-step setup is not yet available in the backend.') }
-export async function skipTwoStepSetup() { throw new Error('Two-step setup is not yet available in the backend.') }
-export async function verifyTwoStepSignIn() { throw new Error('Two-step sign-in is not yet available in the backend.') }
+export async function beginTwoStepSetup() {
+  return apiRequest('/api/auth/2fa/setup', { method: 'POST' })
+}
+export async function verifyTwoStepSetup({ code }) {
+  return apiRequest('/api/auth/2fa/confirm', { method: 'POST', body: { code } })
+}
+export async function skipTwoStepSetup() {
+  throw new Error('This account must finish two-step verification before using the workspace.')
+}
+export async function verifyTwoStepSignIn({ mfaToken, code }) {
+  const url = new URL('/api/auth/verify-mfa', import.meta.env.DEV ? window.location.origin : (import.meta.env.VITE_API_BASE_URL || window.location.origin)).toString()
+  const proof = await createDeviceProof('POST', url)
+  const result = await apiRequest('/api/auth/verify-mfa', { method: 'POST', auth: false, credentials: 'include', headers: { DPoP: proof }, body: { mfaToken, code } })
+  if (!result?.accessToken) throw new Error('The API did not return an access token after code verification.')
+  setAuthTokens({ access: result.accessToken, refreshAvailable: result.canRefresh })
+  const user = await getSession()
+  if (!user) throw new Error('Your code was accepted, but the API did not return your account details. Please sign in again.')
+  return { ...result, user, requiresTwoStepSetup: Boolean(result.twoFactorSetupRequired) }
+}

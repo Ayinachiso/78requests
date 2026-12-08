@@ -39,7 +39,7 @@ export function PromoPanel() {
   )
 }
 
-function Login({ onSetupRequired, onSignedIn, onForgotPassword, variant = 'admin' }) {
+function Login({ onSetupRequired, onSignedIn, onForgotPassword, onTwoStepChallenge, onTwoStepSetupRequired, variant = 'admin' }) {
   const isEmployee = variant === 'employee'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -63,8 +63,12 @@ function Login({ onSetupRequired, onSignedIn, onForgotPassword, variant = 'admin
     setBusy(true)
     try {
       const result = await signIn(normalizedEmail, password)
-      if (result.requiresAccountSetup || result.requiresPasswordSetup) {
+      if (result.requiresTwoStepVerification) {
+        onTwoStepChallenge?.({ email: normalizedEmail, mfaToken: result.mfaToken, temporaryPassword: password, variant })
+      } else if (result.requiresAccountSetup || result.requiresPasswordSetup) {
         onSetupRequired({ email: normalizedEmail, temporaryPassword: password, setupToken: result.setupToken, role: variant })
+      } else if (result.requiresTwoStepSetup) {
+        onTwoStepSetupRequired?.({ email: normalizedEmail, user: result.user })
       } else {
         onSignedIn(normalizedEmail, result.user?.roles?.[0], result.user)
       }

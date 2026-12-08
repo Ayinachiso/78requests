@@ -34,8 +34,11 @@ import AccountSetup from './pages/auth/AccountSetup.jsx'
 import AcceptInvitation from './pages/auth/AcceptInvitation.jsx'
 import ForgotPassword from './pages/auth/ForgotPassword.jsx'
 import ResetPassword from './pages/auth/ResetPassword.jsx'
+import TwoStepChallenge from './pages/auth/TwoStepChallenge.jsx'
+import TwoStepSetup from './pages/auth/TwoStepSetup.jsx'
 import { getSession, signOut } from './services/authApi.js'
 import { getAccessToken, isApiConfigured } from './services/apiClient.js'
+import PurchaseOrdersPage from './pages/procurement/PurchaseOrdersPage.jsx'
 import './styles/auth.css'
 
 function productRole(role) {
@@ -43,6 +46,7 @@ function productRole(role) {
   if (roleNames.some((item) => item.includes('superadmin'))) return 'superadmin'
   if (roleNames.some((item) => item === 'admin' || item.includes('companyadmin') || item.includes('hradmin'))) return 'admin'
   if (roleNames.some((item) => item.includes('finance'))) return 'finance'
+  if (roleNames.some((item) => item.includes('procurement'))) return 'procurement'
   if (roleNames.some((item) => item.includes('approv') || item.includes('teamlead') || item.includes('manager') || item === 'cto' || item === 'coo')) return 'approver'
   if (roleNames.some((item) => item.includes('employee'))) return 'employee'
   return 'employee'
@@ -56,6 +60,7 @@ function App() {
   const [authTargetRole, setAuthTargetRole] = useState(() => route.role === 'auth' ? 'superadmin' : route.role)
   const [authStep, setAuthStep] = useState('login')
   const [setupAccount, setSetupAccount] = useState(null)
+  const [mfaChallenge, setMfaChallenge] = useState(null)
   const [signedInEmail, setSignedInEmail] = useState('')
   const [currentUser, setCurrentUser] = useState(null)
   const [selectedRequestId, setSelectedRequestId] = useState('')
@@ -145,6 +150,8 @@ function App() {
   const loginProps = {
     onForgotPassword: () => { setAuthStep('forgot'); navigate('auth', 'forgot-password') },
     onSetupRequired: handleSetupRequired,
+    onTwoStepChallenge: (challenge) => { setMfaChallenge(challenge); setAuthStep('challenge') },
+    onTwoStepSetupRequired: (account) => { setSetupAccount({ ...account, role: productRole(account.user?.roles), returnRole: productRole(account.user?.roles) }); setAuthStep('two-step-setup') },
     onSignedIn: (email, role, user) => enterWorkspace(email, role || authTargetRole, user),
   }
   const loginScreen = <Login key={`login-${route.role}-${authVariant}`} {...loginProps} variant={authVariant} />
@@ -171,6 +178,14 @@ function App() {
 
   if (route.role === 'auth') {
     if (authStep === 'forgot') return <ForgotPassword onBack={() => { setAuthStep('login'); navigate('auth', 'sign-in') }} />
+    if (authStep === 'challenge' && mfaChallenge) return <TwoStepChallenge challenge={mfaChallenge} onComplete={(email, result) => {
+      setMfaChallenge(null)
+      const role = productRole(result.user?.roles)
+      if (result.mustChangePassword) { setSetupAccount({ ...mfaChallenge, role, returnRole: role }); setAuthStep('intro'); return }
+      if (result.requiresTwoStepSetup) { setSetupAccount({ email, user: result.user, role, returnRole: role }); setAuthStep('two-step-setup'); return }
+      enterWorkspace(email, result.user?.roles, result.user)
+    }} />
+    if (authStep === 'two-step-setup' && setupAccount) return <TwoStepSetup account={setupAccount} onComplete={() => enterWorkspace(setupAccount.email, setupAccount.user?.roles || setupAccount.returnRole, setupAccount.user)} />
     if (setupAccount && authStep === 'intro') {
       return <SetupIntro role={setupAccount.role} onContinue={() => setAuthStep('password')} onBack={() => { setSetupAccount(null); setAuthStep('login') }} />
     }
@@ -239,6 +254,9 @@ function App() {
       updates: <FinanceUpdatesPage {...roleProps} />,
       'receipt-check': <ReceiptCheckPage {...roleProps} payment={selectedFinancePayment} />,
       'make-request': <MakeRequestPage {...roleProps} role="finance" />,
+    },
+    procurement: {
+      'purchase-orders': <PurchaseOrdersPage />,
     },
   }
   const content = route.role === 'finance' && ['pay-out','receipt-check','after-payment','make-request'].includes(route.page)

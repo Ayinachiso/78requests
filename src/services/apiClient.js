@@ -1,3 +1,5 @@
+import { createDeviceProof } from './deviceProof.js'
+
 // A hosted build can be pointed at a developer's local API with
 // ?apiBaseUrl=http%3A%2F%2Flocalhost%3A8080. Reloading without it restores the deploy default.
 const apiOverride = typeof window !== 'undefined'
@@ -21,35 +23,34 @@ const CONFIGURED_API_BASE_URL = API_BASE_URL_ERROR ? '' : apiBaseCandidate
 // failures when the frontend is opened as localhost or 127.0.0.1.
 const API_BASE_URL = import.meta.env.DEV ? '' : CONFIGURED_API_BASE_URL
 let accessToken = null
-let refreshToken = null
 let accessTokenExpiresAt = 0
 let refreshInFlight = null
+let canRefresh = false
 
 export function setAccessToken(token) {
   accessToken = token || null
   if (!token) accessTokenExpiresAt = 0
 }
 
-export function setAuthTokens({ access, refresh, expiresAtUtc, refreshExpiresAtUtc } = {}) {
+function tokenExpiry(token) {
+  try { return Number(JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp) * 1000 || 0 } catch { return 0 }
+}
+
+export function setAuthTokens({ access, expiresAtUtc, refreshExpiresAtUtc, refreshAvailable } = {}) {
   accessToken = access || null
-  refreshToken = refresh || null
-  accessTokenExpiresAt = expiresAtUtc ? Date.parse(expiresAtUtc) : 0
-  if (refreshExpiresAtUtc && Date.parse(refreshExpiresAtUtc) <= Date.now()) refreshToken = null
+  accessTokenExpiresAt = expiresAtUtc ? Date.parse(expiresAtUtc) : tokenExpiry(accessToken || '')
+  canRefresh = refreshAvailable ?? (refreshExpiresAtUtc ? Date.parse(refreshExpiresAtUtc) > Date.now() : false)
 }
 
 export function clearAccessToken() {
   accessToken = null
-  refreshToken = null
   accessTokenExpiresAt = 0
+  canRefresh = false
   refreshInFlight = null
 }
 
 export function getAccessToken() {
   return accessToken
-}
-
-export function getRefreshToken() {
-  return refreshToken
 }
 
 export function isApiConfigured() {
@@ -98,9 +99,11 @@ export async function apiRequest(path, options = {}) {
     if (!refreshToken) return false
     if (!refreshInFlight) {
       refreshInFlight = (async () => {
-        const response = await apiRequest('/api/auth/refresh', { method: 'POST', auth: false, body: { refreshToken } })
-        if (!response?.accessToken || !response?.refreshToken) throw new Error('The API did not return refreshed session tokens.')
-        setAuthTokens({ access: response.accessToken, refresh: response.refreshToken, expiresAtUtc: response.expiresAtUtc, refreshExpiresAtUtc: response.refreshTokenExpiresAtUtc })
+        const url = `${CONFIGURED_API_BASE_URL || window.location.origin}/api/auth/refresh`
+        const proof = await createDeviceProof('POST', url)
+        const response = await apiRequest('/api/auth/refresh', { method: 'POST', auth: false, credentials: 'include', headers: { DPoP: proof } })
+        if (!response?.accessToken) throw new Error('The API did not return a refreshed access token.')
+        setAuthTokens({ access: response.accessToken, refreshAvailable: response.canRefresh ?? true })
         return true
       })().catch(() => false).finally(() => { refreshInFlight = null })
     }
@@ -109,7 +112,7 @@ export async function apiRequest(path, options = {}) {
 
   if (auth && accessToken && accessTokenExpiresAt && accessTokenExpiresAt - Date.now() < 30_000) await refresh()
   let response = await send(accessToken)
-  if (response.status === 401 && auth && refreshToken && await refresh()) response = await send(accessToken)
+  if (response.status === 401 && auth && canRefresh && await refresh()) response = await send(accessToken)
   if (response.status === 204) return null
 
   const contentType = response.headers.get('content-type') || ''
@@ -136,7 +139,10 @@ export async function apiRequest(path, options = {}) {
     const message = typeof payload === 'object' && payload !== null
       ? payload.message || payload.detail || validationError || payload.title
       : payload
-    throw new Error(message || `Request failed with status ${response.status}.`)
+    const error = new Error(message || `Request failed with status ${response.status}.`)
+    error.code = typeof payload === 'object' && payload !== null ? payload.code : undefined
+    error.details = payload
+    throw error
   }
 
   return payload

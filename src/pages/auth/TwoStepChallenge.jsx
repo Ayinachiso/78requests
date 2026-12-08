@@ -16,8 +16,8 @@ function TwoStepChallenge({ challenge, onComplete }) {
     }
     setBusy(true)
     try {
-      await verifyTwoStepSignIn({ email: challenge.email, challengeToken: challenge.challengeToken, code })
-      onComplete(challenge.email)
+      const result = await verifyTwoStepSignIn({ mfaToken: challenge.mfaToken, code })
+      onComplete(challenge.email, result)
     } catch (requestError) {
       setError(requestError.message || 'That code could not be verified. Try again.')
     } finally {
