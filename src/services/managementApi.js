@@ -16,6 +16,12 @@ export const managementApi = {
   getUser: (id) => apiRequest(`/api/users/${encodeURIComponent(id)}`),
   // Position selects the default role; roleId is optional when the Super Admin wants to override it.
   createUser: (body) => apiRequest('/api/users', { method: 'POST', body }),
+  getBulkInviteTemplate: () => apiRequest('/api/users/bulk-invite/template'),
+  bulkInvite: (file, dryRun = false) => {
+    const body = new FormData()
+    body.append('file', file)
+    return apiRequest(`/api/users/bulk-invite${dryRun ? '?dryRun=true' : ''}`, { method: 'POST', body })
+  },
   updateUser: (id, body) => apiRequest(`/api/users/${encodeURIComponent(id)}`, { method: 'PUT', body }),
   resendInvitation: (id) => apiRequest(`/api/users/${encodeURIComponent(id)}/resend-invitation`, { method: 'POST' }),
   suspendUser: (id, reason) => apiRequest(`/api/users/${encodeURIComponent(id)}/suspend`, { method: 'POST', body: { reason } }),
@@ -36,12 +42,14 @@ export const managementApi = {
   listSettings: () => apiRequest('/api/settings'),
   updateSetting: (key, body) => apiRequest(`/api/settings/${encodeURIComponent(key)}`, { method: 'PUT', body }),
   listRequestCategories: (active) => apiRequest(withQuery('/api/admin/request-categories', { active })),
+  updateRequestCategory: (id, body) => apiRequest(`/api/admin/request-categories/${encodeURIComponent(id)}`, { method: 'PUT', body }),
   listApprovalRules: (filters = {}) => apiRequest(withQuery('/api/admin/approval-rules', filters)),
   createApprovalRule: (body) => apiRequest('/api/admin/approval-rules', { method: 'POST', body }),
   updateApprovalRule: (id, body) => apiRequest(`/api/admin/approval-rules/${encodeURIComponent(id)}`, { method: 'PUT', body }),
   previewApprovalRoute: (filters = {}) => apiRequest(withQuery('/api/admin/approval-rules/preview', filters)),
   getDepartmentApprovalHierarchy: (id) => apiRequest(`/api/admin/departments/${encodeURIComponent(id)}/approval-hierarchy`),
   updateDepartmentApprovalHierarchy: (id, body) => apiRequest(`/api/admin/departments/${encodeURIComponent(id)}/approval-hierarchy`, { method: 'PUT', body }),
+  updatePositionApprovalSettings: (id, body) => apiRequest(`/api/admin/positions/${encodeURIComponent(id)}/approval-settings`, { method: 'PATCH', body }),
   listDelegations: () => apiRequest('/api/approvers/delegations'),
   createDelegation: (body) => apiRequest('/api/approvers/delegations', { method: 'POST', body }),
   endDelegation: (id) => apiRequest(`/api/approvers/delegations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { end: true } }),
@@ -56,4 +64,9 @@ export const managementApi = {
   approveHandover: (id, body = {}) => apiRequest(`/api/super-admin/handover/${encodeURIComponent(id)}/approve`, { method: 'POST', body }),
   rejectHandover: (id, body) => apiRequest(`/api/super-admin/handover/${encodeURIComponent(id)}/reject`, { method: 'POST', body }),
   cancelHandover: (id, body = {}) => apiRequest(`/api/super-admin/handover/${encodeURIComponent(id)}/cancel`, { method: 'POST', body }),
+  pendingChanges: (filters = {}) => apiRequest(withQuery('/api/pending-changes', filters)),
+  pendingChange: (id) => apiRequest(`/api/pending-changes/${encodeURIComponent(id)}`),
+  approvePendingChange: (id, body = {}) => apiRequest(`/api/pending-changes/${encodeURIComponent(id)}/approve`, { method: 'POST', body }),
+  rejectPendingChange: (id, note) => apiRequest(`/api/pending-changes/${encodeURIComponent(id)}/reject`, { method: 'POST', body: { note } }),
+  cancelPendingChange: (id, body = {}) => apiRequest(`/api/pending-changes/${encodeURIComponent(id)}/cancel`, { method: 'POST', body }),
 }

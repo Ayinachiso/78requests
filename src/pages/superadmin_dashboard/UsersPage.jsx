@@ -6,6 +6,7 @@ import Avatar from '../../components/Avatar.jsx'
 import SearchField from '../../components/SearchField.jsx'
 import FilterChip from '../../components/FilterChip.jsx'
 import Icon from '../../components/Icon.jsx'
+import BulkInviteDialog from './BulkInviteDialog.jsx'
 import { dashboardStyles as styles } from '../../styles/dashboardStyles.js'
 import { isApiConfigured } from '../../services/apiClient.js'
 import { managementApi } from '../../services/managementApi.js'
@@ -24,6 +25,7 @@ function UsersPage({ scope = 'superadmin', inviteRequestKey = 0 }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [inviteOpen, setInviteOpen] = useState(false)
+  const [bulkInviteOpen, setBulkInviteOpen] = useState(false)
   const [departments, setDepartments] = useState([])
   const [positions, setPositions] = useState([])
   const [invite, setInvite] = useState({ fullName: '', email: '', departmentId: '', positionId: '', roleId: '' })
@@ -216,7 +218,7 @@ function UsersPage({ scope = 'superadmin', inviteRequestKey = 0 }) {
 
   return (
     <>
-      <PageHeader title="Users & access" description={scope === 'admin' ? 'Review team profiles and access. New invitations are created by the Super Admin.' : 'Create people, assign roles, and review who has access to your workspace.'} actions={scope === 'superadmin' ? <button type="button" onClick={() => { setError(''); setNotice(''); setInviteOpen(true) }} style={styles.button}><Icon name="plus" size={17} />Invite team member</button> : null} />
+      <PageHeader title="Users & access" description={scope === 'admin' ? 'Review team profiles and access. New invitations are created by the Super Admin.' : 'Create people, assign roles, and review who has access to your workspace.'} actions={scope === 'superadmin' ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" onClick={() => { setError(''); setNotice(''); setBulkInviteOpen(true) }} style={styles.secondaryButton}>Bulk invite CSV</button><button type="button" onClick={() => { setError(''); setNotice(''); setInviteOpen(true) }} style={styles.button}><Icon name="plus" size={17} />Invite team member</button></div> : null} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}><SearchField value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} placeholder="Search name or email" label="Search people" /><div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>{filters.map((item) => <FilterChip key={item} selected={filter === item} onClick={() => changeFilter(item)}>{item}</FilterChip>)}</div></div>
       {notice && <p role="status" style={{ margin: '0 0 12px', padding: '11px 14px', borderRadius: 12, background: 'var(--status-ok-bg)', color: 'var(--status-ok-fg)', fontSize: 12 }}>{notice}</p>}
       {error && <p role="alert" style={{ margin: '0 0 12px', padding: '11px 14px', borderRadius: 12, background: 'var(--error-bg)', color: 'var(--error-text)', fontSize: 12 }}>{error}</p>}
@@ -265,6 +267,7 @@ function UsersPage({ scope = 'superadmin', inviteRequestKey = 0 }) {
           </form>
         </section>
       </div>}
+      {bulkInviteOpen && <BulkInviteDialog onClose={() => setBulkInviteOpen(false)} onComplete={(result) => { setNotice(`${result.invited || 0} people invited from the CSV.`); setRefreshKey((key) => key + 1) }} />}
     </>
   )
 }
