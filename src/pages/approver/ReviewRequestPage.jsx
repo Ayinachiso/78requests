@@ -3,10 +3,11 @@ import { Button, Field, StatusPill } from '../../components/ProcurementUI.jsx'
 import { workflowApi } from '../../services/workflowApi.js'
 import { isApiConfigured } from '../../services/apiClient.js'
 import { apiItems } from '../../services/useApiResource.js'
-import { dateTime, requestMoney, requestReference, requestStatus, requestTitle, requestType } from '../../services/requestPresentation.js'
+import { dateTime, requestMoney, requestReference, requestStatus, requestTitle } from '../../services/requestPresentation.js'
 import { passkeyApi } from '../../services/passkeyApi.js'
+import { useDialogAccessibility } from '../../components/useDialogAccessibility.js'
 
-function ReviewRequestPage({ onNavigate, requestId, role = 'approver' }) {
+function ReviewRequestPage({ onNavigate, requestId, role = 'approver', returnPage = 'home' }) {
   const [request, setRequest] = useState(null)
   const [history, setHistory] = useState([])
   const [attachments, setAttachments] = useState([])
@@ -41,7 +42,8 @@ function ReviewRequestPage({ onNavigate, requestId, role = 'approver' }) {
     }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [requestId])
-  const close = () => onNavigate(role, 'home')
+  const close = () => onNavigate(role, returnPage)
+  const dialogRef = useDialogAccessibility({ onEscape: close })
   const finish = async () => {
     if (!request || !decision) return
     if (!stepId) { setError(stepLookupError || 'No actionable approval step was found for this request.'); return }
@@ -56,12 +58,12 @@ function ReviewRequestPage({ onNavigate, requestId, role = 'approver' }) {
     finally { setSaving(false) }
   }
   return <div className="employee-drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>
-    <aside className="employee-request-drawer approver-review-drawer" role="dialog" aria-modal="true" aria-label="Review request">
+    <aside ref={dialogRef} tabIndex={-1} className="employee-request-drawer approver-review-drawer" role="dialog" aria-modal="true" aria-label="Review request">
       <div className="employee-drawer-heading"><span style={{ fontSize: 12, color: 'var(--muted)' }}>{request ? requestReference(request) : ''}</span><button type="button" className="employee-drawer-close" aria-label="Close review" onClick={close}>×</button></div>
       {loading && <p role="status" className="finance-empty-state">Loading request…</p>}
       {!loading && !request && <div className="finance-empty-state">{error || (isApiConfigured() ? 'Choose a request from your approval queue to review it.' : 'Request details will appear when the backend is connected.')}</div>}
       {request && <>
-        <span className="employee-type-pill">{requestType(request)}</span><h2 style={{ margin: '12px 0 10px', font: '700 20px Sora,sans-serif' }}>{requestTitle(request)}</h2>
+        <h2 style={{ margin: '12px 0 10px', font: '700 20px Sora,sans-serif' }}>{requestTitle(request)}</h2>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}><StatusPill>{requestStatus(request)}</StatusPill><span style={{ fontSize: 11, color: 'var(--muted)' }}>{dateTime(request.createdAt)}</span></div>
         <div className="approver-reason-callout"><b>Approval position</b><span>{request.currentApprovalPosition || ''}</span></div>
         <div className="approver-requester"><span aria-hidden="true">{String(request.requester || '').split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span><div><b>{request.requester || ''}</b><small>{request.department || ''}</small></div></div>

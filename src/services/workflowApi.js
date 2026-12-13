@@ -31,14 +31,14 @@ export const workflowApi = {
     if (note) body.append('note', note)
     return apiRequest(`/api/requests/${encodeURIComponent(id)}/receipts`, { method: 'POST', body })
   },
-  // Procurement and General have different request DTOs, so keep their API calls separate.
+  // Requests now use the procurement payload and workflow only.
   submitProcurement: (body) => apiRequest('/api/procurement-requests', { method: 'POST', body }),
-  submitGeneral: (body) => apiRequest('/api/general-requests', { method: 'POST', body }),
   pendingApprovals: () => apiRequest('/api/approvals/pending'),
   approve: (stepId, body = {}, confirmation) => apiRequest(`/api/approvals/${encodeURIComponent(stepId)}/approve`, { method: 'POST', body, headers: confirmation ? { 'X-Passkey-Confirmation': confirmation } : undefined }),
   reject: (stepId, reason) => apiRequest(`/api/approvals/${encodeURIComponent(stepId)}/reject`, { method: 'POST', body: { reason } }),
   returnForChanges: (stepId, reason, destination = 'OriginalRequester') => apiRequest(`/api/approvals/${encodeURIComponent(stepId)}/return`, { method: 'POST', body: { reason, destination } }),
   financePending: () => apiRequest('/api/finance/requests/pending'),
+  financeRequests: (filters = {}) => apiRequest(`/api/finance/requests/ledger${queryString(filters)}`),
   financeDetails: (id) => apiRequest(`/api/finance/requests/${encodeURIComponent(id)}`),
   recordPayment: (id, body, confirmation) => apiRequest(`/api/finance/requests/${encodeURIComponent(id)}/payments`, { method: 'POST', body, headers: confirmation ? { 'X-Passkey-Confirmation': confirmation } : undefined }),
   reconcile: (id, body, confirmation) => apiRequest(`/api/finance/requests/${encodeURIComponent(id)}/reconciliation`, { method: 'POST', body, headers: confirmation ? { 'X-Passkey-Confirmation': confirmation } : undefined }),
