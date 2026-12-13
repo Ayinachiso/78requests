@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import ProcurementLayout from './components/ProcurementLayout.jsx'
 // The Super Admin tour is paused; its component and steps remain available for later.
-import { normalizeRoute, routeHash } from './data/productNavigation.js'
+import { normalizeRoute, productRole, routeHash } from './data/productNavigation.js'
 import OverviewPage from './pages/superadmin_dashboard/OverviewPage.jsx'
 import UsersPage from './pages/superadmin_dashboard/UsersPage.jsx'
+import InviteTeamMemberDialog from './pages/superadmin_dashboard/InviteTeamMemberDialog.jsx'
+import BulkInviteDialog from './pages/superadmin_dashboard/BulkInviteDialog.jsx'
 import RolesPage from './pages/superadmin_dashboard/RolesPage.jsx'
 import AuditLogPage from './pages/superadmin_dashboard/AuditLogPage.jsx'
 import RequestsPage from './pages/superadmin_dashboard/RequestsPage.jsx'
@@ -13,6 +15,7 @@ import EmployeeHomePage from './pages/employee/EmployeeHomePage.jsx'
 import EmployeeRequestsPage from './pages/employee/EmployeeRequestsPage.jsx'
 import MakeRequestPage from './pages/employee/MakeRequestPage.jsx'
 import RequestDetailPage from './pages/employee/RequestDetailPage.jsx'
+import RequestDetailPanel from './components/RequestDetailPanel.jsx'
 import ReceiptPage from './pages/employee/ReceiptPage.jsx'
 import EmployeeUpdatesPage from './pages/employee/UpdatesPage.jsx'
 import ApproverHomePage from './pages/approver/ApproverHomePage.jsx'
@@ -42,21 +45,16 @@ import PurchaseOrdersPage from './pages/procurement/PurchaseOrdersPage.jsx'
 import UpdatesPage from './pages/shared/UpdatesPage.jsx'
 import './styles/auth.css'
 
-function productRole(role) {
-  const roleNames = (Array.isArray(role) ? role : [role]).map((item) => String(item || '').toLowerCase().replace(/[^a-z]/g, ''))
-  if (roleNames.some((item) => item.includes('superadmin'))) return 'superadmin'
-  if (roleNames.some((item) => item === 'admin' || item.includes('companyadmin') || item.includes('hradmin'))) return 'admin'
-  if (roleNames.some((item) => item.includes('finance'))) return 'finance'
-  if (roleNames.some((item) => item.includes('procurement'))) return 'procurement'
-  if (roleNames.some((item) => item.includes('approv') || item.includes('teamlead') || item.includes('manager') || item === 'cto' || item === 'coo')) return 'approver'
-  if (roleNames.some((item) => item.includes('employee'))) return 'employee'
-  return 'employee'
-}
-
 function App() {
   const [route, setRoute] = useState(() => normalizeRoute(window.location.hash || '#/auth/sign-in'))
   const [message, setMessage] = useState('')
-  const [inviteRequestKey, setInviteRequestKey] = useState(0)
+  const [authNotice, setAuthNotice] = useState('')
+  const [requestPanelOpen, setRequestPanelOpen] = useState(false)
+  const [requestDetailPanelOpen, setRequestDetailPanelOpen] = useState(false)
+  const [financeOverlayReturnPage, setFinanceOverlayReturnPage] = useState('')
+  const [invitePanelOpen, setInvitePanelOpen] = useState(false)
+  const [bulkInvitePanelOpen, setBulkInvitePanelOpen] = useState(false)
+  const [directoryRefreshKey, setDirectoryRefreshKey] = useState(0)
   const [authVariant, setAuthVariant] = useState(() => route.role === 'employee' ? 'employee' : 'admin')
   const [authTargetRole, setAuthTargetRole] = useState(() => route.role === 'auth' ? 'superadmin' : route.role)
   const [authStep, setAuthStep] = useState('login')
@@ -71,6 +69,12 @@ function App() {
 
   const navigate = useCallback((role, page) => {
     if (page === undefined) { page = role; role = 'superadmin' }
+    if (page === 'request-detail') {
+      setRequestPanelOpen(false)
+      setRequestDetailPanelOpen(true)
+      return
+    }
+    setRequestDetailPanelOpen(false)
     const next = { role, page }
     setRoute(next)
     window.location.hash = routeHash(role, page)
@@ -78,7 +82,7 @@ function App() {
   }, [])
 
   useEffect(() => {
-    const sync = () => setRoute(normalizeRoute(window.location.hash))
+    const sync = () => { setRoute(normalizeRoute(window.location.hash)); setRequestDetailPanelOpen(false) }
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
@@ -88,6 +92,10 @@ function App() {
       setSignedInEmail('')
       setCurrentUser(null)
       setSetupAccount(null)
+      setRequestPanelOpen(false)
+      setRequestDetailPanelOpen(false)
+      setInvitePanelOpen(false)
+      setBulkInvitePanelOpen(false)
       setAuthStep('login')
       navigate('auth', 'sign-in')
     }
@@ -106,7 +114,7 @@ function App() {
     let active = true
     getSession().then((user) => {
       if (!active || !user?.email) return
-      const nextRole = productRole(user.roles || user.role)
+      const nextRole = productRole(user.roles || user.role, user.permissions)
       setSignedInEmail(user.email)
       setCurrentUser(user)
       setAuthTargetRole(nextRole)
@@ -117,31 +125,64 @@ function App() {
     return () => { active = false }
   }, [invitationPath, navigate, route.role])
 
-  const adminNavigate = (page) => navigate('superadmin', page)
-  const requestInvite = (role = 'superadmin') => {
-    setInviteRequestKey((key) => key + 1)
-    navigate(role, role === 'admin' ? 'people' : 'users')
+  const adminNavigate = (page) => {
+    if (page === 'make-request') {
+      setRequestDetailPanelOpen(false)
+      setRequestPanelOpen(true)
+      return
+    }
+    setRequestPanelOpen(false)
+    navigate('superadmin', page)
+  }
+  const requestInvite = () => setInvitePanelOpen(true)
+  const roleNavigate = (role, page) => {
+    if (page === 'make-request') {
+      setRequestDetailPanelOpen(false)
+      setRequestPanelOpen(true)
+      return
+    }
+    setRequestPanelOpen(false)
+    const financeOverlays = ['pay-out', 'receipt-check', 'after-payment']
+    let destination = page
+    if (role === 'finance' && route.role === 'finance' && financeOverlays.includes(route.page) && page === 'home') {
+      destination = financeOverlayReturnPage || 'home'
+      setFinanceOverlayReturnPage('')
+    } else if (role === 'finance' && financeOverlays.includes(page)) {
+      if (!financeOverlays.includes(route.page)) setFinanceOverlayReturnPage(route.page)
+    } else if (role === 'finance') {
+      setFinanceOverlayReturnPage('')
+    }
+    navigate(role, destination)
   }
 
   const enterWorkspace = (email, role, user = null) => {
-    const nextRole = productRole(role)
+    const nextRole = productRole(role, user?.permissions)
     setSignedInEmail(email)
     setCurrentUser(user)
+    setAuthNotice('')
     setAuthTargetRole(nextRole)
     setSetupAccount(null)
     setAuthStep('login')
     navigate(nextRole, nextRole === 'superadmin' ? 'overview' : 'home')
   }
   const handleOpenAuth = async () => {
+    setRequestPanelOpen(false)
+    setInvitePanelOpen(false)
+    setBulkInvitePanelOpen(false)
     setAuthVariant(route.role === 'employee' ? 'employee' : 'admin')
     setAuthTargetRole(route.role)
     if (signedInEmail) {
       try { await signOut() } catch { /* Continue to the sign-in screen if the API is unavailable. */ }
-      setSignedInEmail('')
     }
+    setSignedInEmail('')
+    setCurrentUser(null)
     setAuthStep('login')
     setSetupAccount(null)
     navigate('auth', 'sign-in')
+  }
+  const handlePasswordChanged = async () => {
+    setAuthNotice('Your password has been changed. Sign in with your new password.')
+    await handleOpenAuth()
   }
   const handleSetupRequired = (account) => {
     setSetupAccount({ ...account, returnRole: authTargetRole })
@@ -149,10 +190,11 @@ function App() {
     navigate('auth', 'sign-in')
   }
   const loginProps = {
+    notice: authNotice,
     onForgotPassword: () => { setAuthStep('forgot'); navigate('auth', 'forgot-password') },
     onSetupRequired: handleSetupRequired,
     onTwoStepChallenge: (challenge) => { setMfaChallenge(challenge); setAuthStep('challenge') },
-    onTwoStepSetupRequired: (account) => { setSetupAccount({ ...account, role: productRole(account.user?.roles), returnRole: productRole(account.user?.roles) }); setAuthStep('two-step-setup') },
+    onTwoStepSetupRequired: (account) => { setSetupAccount({ ...account, role: productRole(account.user?.roles, account.user?.permissions), returnRole: productRole(account.user?.roles, account.user?.permissions) }); setAuthStep('two-step-setup') },
     onSignedIn: (email, role, user) => enterWorkspace(email, role || authTargetRole, user),
   }
   const loginScreen = <Login key={`login-${route.role}-${authVariant}`} {...loginProps} variant={authVariant} />
@@ -181,7 +223,7 @@ function App() {
     if (authStep === 'forgot') return <ForgotPassword onBack={() => { setAuthStep('login'); navigate('auth', 'sign-in') }} />
     if (authStep === 'challenge' && mfaChallenge) return <TwoStepChallenge challenge={mfaChallenge} onComplete={(email, result) => {
       setMfaChallenge(null)
-      const role = productRole(result.user?.roles)
+      const role = productRole(result.user?.roles, result.user?.permissions)
       if (result.mustChangePassword) { setSetupAccount({ ...mfaChallenge, role, returnRole: role }); setAuthStep('intro'); return }
       if (result.requiresTwoStepSetup) { setSetupAccount({ email, user: result.user, role, returnRole: role }); setAuthStep('two-step-setup'); return }
       enterWorkspace(email, result.user?.roles, result.user)
@@ -206,23 +248,27 @@ function App() {
     return <Login {...loginProps} variant={authVariant} />
   }
 
-  const roleProps = { onNavigate: navigate, onSelectPayment: setSelectedFinancePayment, onSelectRequest: (request) => setSelectedRequestId(request?.id || request?.requestId || ''), selectedRequestId, currentUser }
+  const roleProps = { onNavigate: roleNavigate, onSelectPayment: setSelectedFinancePayment, onSelectRequest: (request) => setSelectedRequestId(request?.id || request?.requestId || ''), selectedRequestId, currentUser }
   const pages = {
     admin: {
-      home: <AdminHomePage onNavigate={navigate} onInvite={() => requestInvite('admin')} currentUser={currentUser} />,
-      people: <UsersPage scope="admin" inviteRequestKey={inviteRequestKey} />,
-          workflow: <RolesPage scope="admin" />,
+      home: <AdminHomePage onNavigate={roleNavigate} onInvite={requestInvite} currentUser={currentUser} refreshKey={directoryRefreshKey} />,
+      approvals: <ApprovalsPage {...roleProps} role="admin" />,
+      'review-request': <ReviewRequestPage {...roleProps} requestId={selectedRequestId} role="admin" />,
+      people: <UsersPage scope="admin" />,
+          workflow: <RolesPage scope="admin" onNavigate={(page) => navigate('admin', page)} />,
       updates: <UpdatesPage {...roleProps} role="admin" />,
       settings: <SettingsPage scope="admin" />,
     },
     superadmin: {
       // Wrap the callback so React's click event is not mistaken for a role name.
-      overview: <OverviewPage onNavigate={adminNavigate} onInvite={() => requestInvite('superadmin')} currentUser={currentUser} />,
-      users: <UsersPage onNavigate={adminNavigate} inviteRequestKey={inviteRequestKey} />,
-      roles: <RolesPage onNavigate={adminNavigate} />,
-      requests: <RequestsPage onNavigate={adminNavigate} />,
+      overview: <OverviewPage onNavigate={adminNavigate} onInvite={requestInvite} currentUser={currentUser} refreshKey={directoryRefreshKey} />,
+      users: <UsersPage onNavigate={adminNavigate} />,
+      roles: <RolesPage onNavigate={adminNavigate} onInvite={requestInvite} />,
+      requests: <RequestsPage onNavigate={adminNavigate} onSelectRequest={roleProps.onSelectRequest} />,
+      'request-detail': <RequestDetailPage {...roleProps} requestId={selectedRequestId} role="superadmin" />,
+      approvals: <ApprovalsPage {...roleProps} role="superadmin" />,
+      'review-request': <ReviewRequestPage {...roleProps} requestId={selectedRequestId} role="superadmin" />,
       audit: <AuditLogPage onNavigate={adminNavigate} />,
-      updates: <UpdatesPage {...roleProps} role="superadmin" />,
       settings: <SettingsPage />,
     },
     employee: {
@@ -242,7 +288,17 @@ function App() {
       'make-request': <MakeRequestPage {...roleProps} role="approver" />,
       'my-requests': <MyRequestsPage {...roleProps} />,
       'request-detail': <RequestDetailPage {...roleProps} requestId={selectedRequestId} role="approver" />,
-      updates: <ApproverUpdatesPage {...roleProps} />,
+      updates: <ApproverUpdatesPage {...roleProps} role="approver" />,
+    },
+    compliance: {
+      home: <ApproverHomePage {...roleProps} role="compliance" />,
+      approvals: <ApprovalsPage {...roleProps} role="compliance" />,
+      audit: <AuditLogPage />,
+      'review-request': <ReviewRequestPage {...roleProps} requestId={selectedRequestId} role="compliance" returnPage="approvals" />,
+      'make-request': <MakeRequestPage {...roleProps} role="compliance" />,
+      'my-requests': <MyRequestsPage {...roleProps} />,
+      'request-detail': <RequestDetailPage {...roleProps} requestId={selectedRequestId} role="compliance" />,
+      updates: <ApproverUpdatesPage {...roleProps} role="compliance" />,
     },
     finance: {
       home: <FinanceHomePage {...roleProps} />,
@@ -259,18 +315,30 @@ function App() {
       'make-request': <MakeRequestPage {...roleProps} role="finance" />,
     },
     procurement: {
+      approvals: <ApprovalsPage {...roleProps} role="procurement" />,
+      'review-request': <ReviewRequestPage {...roleProps} requestId={selectedRequestId} role="procurement" />,
       'purchase-orders': <PurchaseOrdersPage />,
       updates: <UpdatesPage {...roleProps} role="procurement" />,
     },
   }
-  const content = route.role === 'finance' && ['pay-out','receipt-check','after-payment','make-request'].includes(route.page)
-    ? <><FinanceHomePage {...roleProps} />{route.page==='pay-out'?<PayOutPage {...roleProps} payment={selectedFinancePayment} />:route.page==='receipt-check'?<ReceiptCheckPage {...roleProps} payment={selectedFinancePayment} />:route.page==='after-payment'?<AfterPaymentPage {...roleProps} payment={selectedFinancePayment} />:<MakeRequestPage {...roleProps} role="finance" />}</>
+  const content = route.role === 'superadmin' && route.page === 'make-request'
+    ? <><OverviewPage onNavigate={adminNavigate} onInvite={requestInvite} currentUser={currentUser} refreshKey={directoryRefreshKey} /><MakeRequestPage {...roleProps} role="superadmin" /></>
+    : ['superadmin', 'admin', 'procurement'].includes(route.role) && route.page === 'review-request'
+    ? <>{route.role === 'superadmin' ? pages.superadmin.overview : route.role === 'admin' ? pages.admin.home : pages.procurement['purchase-orders']}<ReviewRequestPage {...roleProps} requestId={selectedRequestId} role={route.role} returnPage="approvals" /></>
+    : route.role === 'finance' && ['pay-out','receipt-check','after-payment','make-request'].includes(route.page)
+    ? <>{(route.page === 'make-request' ? pages.finance.home : pages.finance[financeOverlayReturnPage] || pages.finance.home)}{route.page==='pay-out'?<PayOutPage {...roleProps} payment={selectedFinancePayment} />:route.page==='receipt-check'?<ReceiptCheckPage {...roleProps} payment={selectedFinancePayment} />:route.page==='after-payment'?<AfterPaymentPage {...roleProps} payment={selectedFinancePayment} />:<MakeRequestPage {...roleProps} role="finance" />}</>
     : route.role === 'employee' && route.page === 'make-request'
     ? <><EmployeeHomePage {...roleProps} /><MakeRequestPage {...roleProps} /></>
     : route.role === 'approver' && route.page === 'review-request'
       ? <><ApproverHomePage {...roleProps} /><ReviewRequestPage {...roleProps} requestId={selectedRequestId} role="approver" /></>
+      : route.role === 'finance' && route.page === 'review-request'
+        ? <>{pages.finance.approvals}<ReviewRequestPage {...roleProps} requestId={selectedRequestId} role="finance" returnPage="approvals" /></>
+      : route.role === 'compliance' && route.page === 'review-request'
+        ? <>{pages.compliance.approvals}<ReviewRequestPage {...roleProps} requestId={selectedRequestId} role="compliance" returnPage="approvals" /></>
       : route.role === 'approver' && route.page === 'make-request'
         ? <><ApproverHomePage {...roleProps} /><MakeRequestPage {...roleProps} role="approver" /></>
+        : route.role === 'compliance' && route.page === 'make-request'
+          ? <><ApproverHomePage {...roleProps} role="compliance" /><MakeRequestPage {...roleProps} role="compliance" /></>
         : pages[route.role]?.[route.page] || pages.superadmin.overview
 
   return <>
@@ -282,7 +350,28 @@ function App() {
       onNavigate={navigate}
       onSelectPayment={roleProps.onSelectPayment}
       onOpenAuth={handleOpenAuth}
+      onCurrentUserUpdated={setCurrentUser}
+      onPasswordChanged={handlePasswordChanged}
+      onNotify={setMessage}
     >{content}</ProcurementLayout>
+    {requestPanelOpen && <MakeRequestPage {...roleProps} role={route.role} onClose={() => setRequestPanelOpen(false)} />}
+    {requestDetailPanelOpen && <RequestDetailPanel key={selectedRequestId} requestId={selectedRequestId} role={route.role} currentUser={currentUser} onClose={() => setRequestDetailPanelOpen(false)} onNavigate={roleNavigate} />}
+    {invitePanelOpen && <InviteTeamMemberDialog
+      onClose={() => setInvitePanelOpen(false)}
+      onBulkUpload={() => { setInvitePanelOpen(false); setBulkInvitePanelOpen(true) }}
+      onComplete={(result) => {
+        setInvitePanelOpen(false)
+        setDirectoryRefreshKey((key) => key + 1)
+        setMessage(result.emailSent ? `Invitation sent to ${result.email}.` : 'The account was created, but the email could not be sent. Use Resend invitation after email is configured.')
+      }}
+    />}
+    {bulkInvitePanelOpen && <BulkInviteDialog
+      onClose={() => setBulkInvitePanelOpen(false)}
+      onComplete={(result) => {
+        setDirectoryRefreshKey((key) => key + 1)
+        setMessage(`${result.invited || 0} people invited from the CSV.`)
+      }}
+    />}
     {message && <div role="status" aria-live="polite" style={{ position:'fixed', zIndex:30, right:16, bottom:'max(16px,env(safe-area-inset-bottom))', maxWidth:'min(420px,calc(100vw - 32px))', padding:'13px 16px', borderRadius:15, background:'#141414', color:'#fff', boxShadow:'0 18px 50px rgba(0,0,0,.22)', font:'500 12px/1.5 Inter,sans-serif' }}>{message}</div>}
   </>
 }
