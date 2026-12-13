@@ -1,0 +1,39 @@
+.audit-category-tag {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.audit-category-tag-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.audit-category-tag--sign-in { background: #e2edff; color: #244d9a; }
+.audit-category-tag--users { background: #eee7ff; color: #5a3b96; }
+.audit-category-tag--out-of-office { background: #dff6f3; color: #145b55; }
+.audit-category-tag--roles { background: #f1e7ff; color: #673a91; }
+.audit-category-tag--settings { background: #e8edfa; color: #3f527d; }
+.audit-category-tag--requests { background: #e1f0ff; color: #285b91; }
+.audit-category-tag--approvals { background: #ddf5e8; color: #1f6844; }
+.audit-category-tag--finance { background: #ffecd7; color: #8b4a16; }
+.audit-category-tag--setup { background: #d8f5f0; color: #164e46; }
+.audit-category-tag--rule-change { background: #fff0c7; color: #805000; }
+.audit-category-tag--super-admin { background: #f2e7f3; color: #693b70; }
+.audit-category-tag--other { background: #ecefea; color: #4c554f; }
+
+@media (prefers-reduced-motion: reduce) {
+  .audit-category-tag { transition: none; }
+}

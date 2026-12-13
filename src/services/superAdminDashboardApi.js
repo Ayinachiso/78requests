@@ -13,14 +13,14 @@ function getRoute(routes, key, params = {}) {
   const configuredRoute = routes[key]
   if (typeof configuredRoute === 'function') return configuredRoute(params)
   if (typeof configuredRoute !== 'string' || !configuredRoute) {
-    throw new Error(`Configure the '${key}' route from the agreed OpenAPI contract.`)
+    throw new Error('This feature is not available right now. Contact your administrator if it continues.')
   }
 
   // String routes may use named segments, such as /resources/:id. Function
   // routes are available when ASP.NET Core uses a different route shape.
   return configuredRoute.replace(/:([A-Za-z][A-Za-z0-9_]*)/g, (match, name) => {
     if (params[name] === undefined || params[name] === null) {
-      throw new Error(`Route '${key}' requires the '${name}' value.`)
+      throw new Error('We could not complete that action. Refresh the page and try again.')
     }
     return encodeURIComponent(params[name])
   })
@@ -40,7 +40,7 @@ function writeRequest(request, routes, key, method, params, body) {
  * final C# contract before connecting page actions.
  */
 export function createSuperAdminDashboardApi({ routes, request = apiRequest } = {}) {
-  if (!routes) throw new Error('Pass confirmed dashboard routes from the API contract.')
+  if (!routes) throw new Error('This feature is not available right now. Contact your administrator if it continues.')
 
   return {
     // Dashboard reads

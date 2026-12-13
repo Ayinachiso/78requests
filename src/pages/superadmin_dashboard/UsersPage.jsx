@@ -7,20 +7,26 @@ import SearchField from '../../components/SearchField.jsx'
 import FilterChip from '../../components/FilterChip.jsx'
 import Icon from '../../components/Icon.jsx'
 import BulkInviteDialog from './BulkInviteDialog.jsx'
+import InviteTeamMemberDialog from './InviteTeamMemberDialog.jsx'
+import '../../styles/users-access.css'
 import { dashboardStyles as styles } from '../../styles/dashboardStyles.js'
 import { isApiConfigured } from '../../services/apiClient.js'
 import { managementApi } from '../../services/managementApi.js'
+import { managedRolesFrom } from '../../utils/managedRoles.js'
+import { useDialogAccessibility } from '../../components/useDialogAccessibility.js'
 
 const filters = ['All', 'Active', 'Invited', 'Suspended', 'Deactivated']
 const pageSize = 20
 
-function UsersPage({ scope = 'superadmin', inviteRequestKey = 0 }) {
+function UsersPage({ scope = 'superadmin' }) {
   const [filter, setFilter] = useState('All')
+  const [filterOpen, setFilterOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [refreshKey, setRefreshKey] = useState(0)
   const [remotePeople, setRemotePeople] = useState([])
   const [remoteTotalCount, setRemoteTotalCount] = useState(0)
+  const [statusCounts, setStatusCounts] = useState({ everyone: null, active: null, created: null, invited: null, suspended: null })
   const [loading, setLoading] = useState(isApiConfigured())
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -28,8 +34,6 @@ function UsersPage({ scope = 'superadmin', inviteRequestKey = 0 }) {
   const [bulkInviteOpen, setBulkInviteOpen] = useState(false)
   const [departments, setDepartments] = useState([])
   const [positions, setPositions] = useState([])
-  const [invite, setInvite] = useState({ fullName: '', email: '', departmentId: '', positionId: '', roleId: '' })
-  const [inviteBusy, setInviteBusy] = useState(false)
   const [managedPerson, setManagedPerson] = useState(null)
   const [managedForm, setManagedForm] = useState(null)
   const [managedRoles, setManagedRoles] = useState([])
@@ -39,13 +43,7 @@ function UsersPage({ scope = 'superadmin', inviteRequestKey = 0 }) {
   const [limitRoleToDepartment, setLimitRoleToDepartment] = useState(false)
   const [manageReason, setManageReason] = useState('')
   const [manageBusy, setManageBusy] = useState(false)
-
-  useEffect(() => {
-    if (inviteRequestKey <= 0) return
-    setError('')
-    setNotice('')
-    setInviteOpen(true)
-  }, [inviteRequestKey])
+  const manageDialogRef = useDialogAccessibility({ open: Boolean(managedPerson), onEscape: () => { if (!manageBusy) setManagedPerson(null) } })
 
   useEffect(() => {
     if (!isApiConfigured()) return undefined
@@ -63,19 +61,18 @@ function UsersPage({ scope = 'superadmin', inviteRequestKey = 0 }) {
   }, [filter, page, query, refreshKey])
 
   useEffect(() => {
-    if (!inviteOpen || !isApiConfigured()) return undefined
+    if (!isApiConfigured()) return undefined
     let active = true
-    // Refresh these lists whenever the invite form opens so new roles, positions, and departments appear without a frontend release.
-    Promise.allSettled([managementApi.listDepartments(), managementApi.listPositions(), managementApi.listRoles()]).then(([departmentResult, positionResult, roleResult]) => {
+    Promise.allSettled([
+      managementApi.listUsers({ page: 1, pageSize: 1 }),
+      ...['Active', 'Created', 'Invited', 'Suspended'].map((status) => managementApi.listUsers({ status, page: 1, pageSize: 1 })),
+    ]).then(([everyone, activeResult, createdResult, invitedResult, suspendedResult]) => {
       if (!active) return
-      if (departmentResult.status === 'fulfilled') setDepartments(departmentResult.value || [])
-      else setError(departmentResult.reason?.message || 'Could not load departments.')
-      if (positionResult.status === 'fulfilled') setPositions(positionResult.value || [])
-      if (roleResult.status === 'fulfilled') setAvailableRoles(roleResult.value || [])
-      else setError(roleResult.reason?.message || 'Could not load roles.')
+      const count = (result) => result.status === 'fulfilled' ? result.value?.totalCount ?? result.value?.items?.length ?? 0 : null
+      setStatusCounts({ everyone: count(everyone), active: count(activeResult), created: count(createdResult), invited: count(invitedResult), suspended: count(suspendedResult) })
     })
     return () => { active = false }
-  }, [inviteOpen])
+  }, [refreshKey])
 
   const people = isApiConfigured() ? remotePeople : []
   const totalCount = isApiConfigured() ? remoteTotalCount : 0
@@ -87,43 +84,9 @@ function UsersPage({ scope = 'superadmin', inviteRequestKey = 0 }) {
     lastSeen: person.lastLoginAt ? new Date(person.lastLoginAt).toLocaleString() : person.lastSeen || '—',
   })), [people])
   const selectedRoleInfo = availableRoles.find((role) => role.id === selectedRole)
-  const invitationPosition = positions.find((position) => position.id === invite.positionId)
-  const suggestedInviteRole = invitationPosition
-    ? availableRoles.find((role) => role.name?.trim().toLowerCase() === invitationPosition.title?.trim().toLowerCase())
-    : null
-
   function changeFilter(value) {
     setFilter(value)
     setPage(1)
-  }
-
-  async function sendInvite(event) {
-    event.preventDefault()
-    setError('')
-    setNotice('')
-    if (!invite.departmentId) { setError('Choose a department before sending the invitation.'); return }
-    setInviteBusy(true)
-    try {
-      // A blank roleId lets the API assign the role mapped to this position.
-      const result = await managementApi.createUser({
-        fullName: invite.fullName.trim(),
-        email: invite.email.trim().toLowerCase(),
-        departmentId: invite.departmentId,
-        positionId: invite.positionId || null,
-        reportsToId: null,
-        roleId: invite.roleId || null,
-      })
-      setNotice(result.emailSent ? `Invitation sent to ${result.email}.` : `The account was created, but the email could not be sent. Use Resend invitation after email is configured.`)
-      setInviteOpen(false)
-      setInvite({ fullName: '', email: '', departmentId: '', positionId: '', roleId: '' })
-      setFilter('All')
-      setPage(1)
-      setRefreshKey((key) => key + 1)
-    } catch (submitError) {
-      setError(submitError.message || 'Could not create the invitation.')
-    } finally {
-      setInviteBusy(false)
-    }
   }
 
   async function resendInvitation(person) {
@@ -147,7 +110,7 @@ function UsersPage({ scope = 'superadmin', inviteRequestKey = 0 }) {
       setManagedPerson(detail)
       setManagedForm({ fullName: detail.fullName, departmentId: detail.departmentId, positionId: detail.positionId || '', reportsToId: detail.reportsToId || '' })
       setManagedRoles(detail.roles || [])
-      setAvailableRoles(roleResult || [])
+      setAvailableRoles(managedRolesFrom(roleResult))
       setDepartments(departmentResult || [])
       setPositions(positionResult || [])
       setReportingPeople(peopleResult?.items || [])
@@ -218,22 +181,62 @@ function UsersPage({ scope = 'superadmin', inviteRequestKey = 0 }) {
 
   return (
     <>
-      <PageHeader title="Users & access" description={scope === 'admin' ? 'Review team profiles and access. New invitations are created by the Super Admin.' : 'Create people, assign roles, and review who has access to your workspace.'} actions={scope === 'superadmin' ? <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" onClick={() => { setError(''); setNotice(''); setBulkInviteOpen(true) }} style={styles.secondaryButton}>Bulk invite CSV</button><button type="button" onClick={() => { setError(''); setNotice(''); setInviteOpen(true) }} style={styles.button}><Icon name="plus" size={17} />Invite team member</button></div> : null} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}><SearchField value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} placeholder="Search name or email" label="Search people" /><div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>{filters.map((item) => <FilterChip key={item} selected={filter === item} onClick={() => changeFilter(item)}>{item}</FilterChip>)}</div></div>
-      {notice && <p role="status" style={{ margin: '0 0 12px', padding: '11px 14px', borderRadius: 12, background: 'var(--status-ok-bg)', color: 'var(--status-ok-fg)', fontSize: 12 }}>{notice}</p>}
-      {error && <p role="alert" style={{ margin: '0 0 12px', padding: '11px 14px', borderRadius: 12, background: 'var(--error-bg)', color: 'var(--error-text)', fontSize: 12 }}>{error}</p>}
-      <Panel style={{ padding: '4px 16px' }}>
-        <div className="dashboard-table-scroll"><table style={styles.table}><thead><tr><th style={styles.th}>Person</th><th className="dashboard-hide-mobile" style={styles.th}>Role</th><th className="dashboard-hide-mobile" style={styles.th}>Department</th><th style={styles.th}>Status</th><th className="dashboard-hide-mobile" style={styles.th}>Last active</th><th style={styles.th}><span className="dashboard-hide-mobile">Actions</span></th></tr></thead><tbody>
-          {visiblePeople.map((person, index) => <tr key={person.id}><td style={styles.td}><div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 180 }}><Avatar name={person.name} color={['var(--mint)', 'var(--status-lavender-bg)', 'var(--status-warn-bg)', 'var(--status-info-bg)'][index % 4]} /><div><b style={{ display: 'block', fontSize: 12 }}>{person.name}</b><span style={{ color: 'var(--muted)', fontSize: 11 }}>{person.email}</span></div></div></td><td className="dashboard-hide-mobile" style={styles.td}>{person.role || person.roles?.join(', ') || '—'}</td><td className="dashboard-hide-mobile" style={{ ...styles.td, color: 'var(--muted)' }}>{person.department}</td><td style={styles.td}><StatusBadge>{person.status}</StatusBadge></td><td className="dashboard-hide-mobile" style={{ ...styles.td, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{person.lastSeen}</td><td style={styles.td}><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{person.status === 'Invited' && isApiConfigured() && <button type="button" onClick={() => resendInvitation(person)} style={{ ...styles.secondaryButton, minHeight: 33, padding: '0 10px', fontSize: 11 }}>Resend</button>}{isApiConfigured() && <button type="button" onClick={() => openManage(person)} style={{ ...styles.secondaryButton, minHeight: 33, padding: '0 10px', fontSize: 11 }}>Manage</button>}</div></td></tr>)}
-        </tbody></table></div>
-        {!loading && !visiblePeople.length && <p style={{ padding: 28, color: 'var(--muted)', textAlign: 'center', fontSize: 13 }}>{error ? 'Users could not be loaded.' : 'No people match that search. Try another name or filter.'}</p>}
-        {loading && <p role="status" style={{ padding: 28, color: 'var(--muted)', textAlign: 'center', fontSize: 13 }}>Loading users…</p>}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '13px 10px', color: 'var(--muted)', fontSize: 11 }}><span>Showing {visiblePeople.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, totalCount)} of {totalCount} people</span><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span>Page {page} of {totalPages}</span><button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)} aria-label="Previous page" style={{ ...styles.secondaryButton, minHeight: 32, padding: '0 9px' }}>‹</button><button type="button" disabled={page >= totalPages || loading} onClick={() => setPage((value) => value + 1)} aria-label="Next page" style={{ ...styles.secondaryButton, minHeight: 32, padding: '0 9px' }}>›</button></div></div>
-      </Panel>
+      {scope === 'superadmin' ? <div className="users-access">
+        <PageHeader title="Users & access" description="Create people, give them a role, send the invitation, and pause or remove access when needed." />
+        <div className="users-access-stats">
+          {[
+            { label: 'Everyone', value: statusCounts.everyone, icon: 'users', selected: filter === 'All', onClick: () => changeFilter('All') },
+            { label: 'Active', value: statusCounts.active, icon: 'check', selected: filter === 'Active', onClick: () => changeFilter('Active') },
+            { label: 'Waiting to join', value: statusCounts.created === null || statusCounts.invited === null ? null : statusCounts.created + statusCounts.invited, icon: 'send', selected: filter === 'Invited', onClick: () => changeFilter('Invited') },
+            { label: 'Suspended', value: statusCounts.suspended, icon: 'lock', selected: filter === 'Suspended', onClick: () => changeFilter('Suspended') },
+          ].map((item) => <button key={item.label} type="button" onClick={item.onClick} className={`users-access-stat${item.selected ? ' is-selected' : ''}`}>
+            <span className="users-access-stat-icon"><Icon name={item.icon} size={22} /></span><span className="users-access-stat-label">{item.label}</span><strong>{loading && item.value === null ? '—' : item.value ?? '—'}</strong>
+          </button>)}
+        </div>
+        <Panel className="users-access-list-panel">
+          <div className="users-access-toolbar">
+            <SearchField value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} placeholder="Search name, email or role" label="Search name, email or role" />
+            <div className="users-access-filter-wrap">
+              <button type="button" className="users-access-filter-button" aria-expanded={filterOpen} aria-controls="users-access-filter-options" onClick={() => setFilterOpen((open) => !open)}><Icon name="filter" size={18} />Filter{filter !== 'All' ? <span className="users-access-filter-count">1</span> : null}</button>
+              {filterOpen && <div id="users-access-filter-options" className="users-access-filter-options" role="group" aria-label="Filter users by status">{filters.map((item) => <FilterChip key={item} selected={filter === item} onClick={() => { changeFilter(item); setFilterOpen(false) }}>{item === 'Invited' ? 'Waiting to join' : item}</FilterChip>)}</div>}
+            </div>
+            <button type="button" className="users-access-primary" onClick={() => { setError(''); setNotice(''); setInviteOpen(true) }}><Icon name="plus" size={19} />Invite team member</button>
+            <button type="button" className="users-access-upload" onClick={() => { setError(''); setNotice(''); setBulkInviteOpen(true) }}><Icon name="upload" size={18} />Bulk upload</button>
+          </div>
+          {notice && <p role="status" className="users-access-notice">{notice}</p>}
+          {error && <p role="alert" className="users-access-error">{error}</p>}
+          <div className="users-access-list">
+            {visiblePeople.map((person, index) => <div key={person.id} className="users-access-row-wrap">
+              <button type="button" className="users-access-row" onClick={() => openManage(person)} aria-label={`Manage ${person.name || person.email}`} disabled={!isApiConfigured()}>
+                <span className="users-access-person"><Avatar name={person.name} color={['var(--mint)', 'var(--status-lavender-bg)', 'var(--status-warn-bg)', 'var(--status-info-bg)'][index % 4]} /><span><b>{person.name}</b><small>{person.email}</small></span></span>
+                <span className="users-access-role"><b>{person.role || person.roles?.join(', ') || '—'}</b><small>{person.department || '—'}</small></span>
+                <span className="users-access-status"><StatusBadge>{person.status}</StatusBadge></span>
+              </button>
+              {person.status === 'Invited' && isApiConfigured() && <button type="button" className="users-access-resend" onClick={() => resendInvitation(person)}>Resend</button>}
+            </div>)}
+            {!loading && !visiblePeople.length && <p className="users-access-empty">{error ? 'Users could not be loaded.' : 'No people match that search. Try another name or filter.'}</p>}
+            {loading && <p role="status" className="users-access-empty">Loading users…</p>}
+          </div>
+          {totalPages > 1 && <div className="users-access-pagination"><span>Showing {visiblePeople.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, totalCount)} of {totalCount} people</span><div><span>Page {page} of {totalPages}</span><button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)} aria-label="Previous page">‹</button><button type="button" disabled={page >= totalPages || loading} onClick={() => setPage((value) => value + 1)} aria-label="Next page">›</button></div></div>}
+        </Panel>
+      </div> : <>
+        <PageHeader title="Users & access" description="Review team profiles and access. New invitations are created by the Super Admin." />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}><SearchField value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} placeholder="Search name or email" label="Search people" /><div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>{filters.map((item) => <FilterChip key={item} selected={filter === item} onClick={() => changeFilter(item)}>{item}</FilterChip>)}</div></div>
+        {notice && <p role="status" style={{ margin: '0 0 12px', padding: '11px 14px', borderRadius: 12, background: 'var(--status-ok-bg)', color: 'var(--status-ok-fg)', fontSize: 12 }}>{notice}</p>}
+        {error && <p role="alert" style={{ margin: '0 0 12px', padding: '11px 14px', borderRadius: 12, background: 'var(--error-bg)', color: 'var(--error-text)', fontSize: 12 }}>{error}</p>}
+        <Panel style={{ padding: '4px 16px' }}>
+          <div className="dashboard-table-scroll"><table style={styles.table}><colgroup><col style={{ width: '25%' }} /><col style={{ width: '14%' }} /><col style={{ width: '15%' }} /><col style={{ width: '12%' }} /><col style={{ width: '18%' }} /><col style={{ width: '16%' }} /></colgroup><thead><tr><th style={styles.th}>Person</th><th className="dashboard-hide-mobile" style={styles.th}>Role</th><th className="dashboard-hide-mobile" style={styles.th}>Department</th><th style={styles.th}>Status</th><th className="dashboard-hide-mobile" style={styles.th}>Last active</th><th style={styles.th}><span className="dashboard-hide-mobile">Actions</span></th></tr></thead><tbody>
+            {visiblePeople.map((person, index) => <tr key={person.id}><td style={styles.td}><div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 180 }}><Avatar name={person.name} color={['var(--mint)', 'var(--status-lavender-bg)', 'var(--status-warn-bg)', 'var(--status-info-bg)'][index % 4]} /><div><b style={{ display: 'block', fontSize: 12 }}>{person.name}</b><span style={{ color: 'var(--muted)', fontSize: 11 }}>{person.email}</span></div></div></td><td className="dashboard-hide-mobile" style={styles.td}>{person.role || person.roles?.join(', ') || '—'}</td><td className="dashboard-hide-mobile" style={{ ...styles.td, color: 'var(--muted)' }}>{person.department}</td><td style={styles.td}><StatusBadge>{person.status}</StatusBadge></td><td className="dashboard-hide-mobile" style={{ ...styles.td, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{person.lastSeen}</td><td style={styles.td}><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{person.status === 'Invited' && isApiConfigured() && <button type="button" onClick={() => resendInvitation(person)} style={{ ...styles.secondaryButton, minHeight: 33, padding: '0 10px', fontSize: 11 }}>Resend</button>}{isApiConfigured() && <button type="button" onClick={() => openManage(person)} style={{ ...styles.secondaryButton, minHeight: 33, padding: '0 10px', fontSize: 11 }}>Manage</button>}</div></td></tr>)}
+          </tbody></table></div>
+          {!loading && !visiblePeople.length && <p style={{ padding: 28, color: 'var(--muted)', textAlign: 'center', fontSize: 13 }}>{error ? 'Users could not be loaded.' : 'No people match that search. Try another name or filter.'}</p>}
+          {loading && <p role="status" style={{ padding: 28, color: 'var(--muted)', textAlign: 'center', fontSize: 13 }}>Loading users…</p>}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '13px 10px', color: 'var(--muted)', fontSize: 11 }}><span>Showing {visiblePeople.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, totalCount)} of {totalCount} people</span><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span>Page {page} of {totalPages}</span><button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)} aria-label="Previous page" style={{ ...styles.secondaryButton, minHeight: 32, padding: '0 9px' }}>‹</button><button type="button" disabled={page >= totalPages || loading} onClick={() => setPage((value) => value + 1)} aria-label="Next page" style={{ ...styles.secondaryButton, minHeight: 32, padding: '0 9px' }}>›</button></div></div>
+        </Panel>
+      </>}
 
-      {managedPerson && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !manageBusy) setManagedPerson(null) }} style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'grid', placeItems: 'center', padding: 18, background: 'rgba(15,20,17,.48)' }}>
-        <section role="dialog" aria-modal="true" aria-labelledby="manage-user-title" style={{ width: 'min(100%, 600px)', maxHeight: 'min(90vh, 760px)', overflowY: 'auto', padding: 24, border: '1px solid var(--line)', borderRadius: 22, background: 'var(--surface)', color: 'var(--ink)', boxShadow: '0 24px 80px rgba(0,0,0,.24)' }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}><div><h2 id="manage-user-title" style={{ margin: 0, fontFamily: 'Sora, Inter, sans-serif', fontSize: 21 }}>Manage team member</h2><p style={{ margin: '5px 0 0', color: 'var(--muted)', fontSize: 12 }}>{managedPerson.email}</p></div><button type="button" aria-label="Close user management" onClick={() => setManagedPerson(null)} style={{ ...styles.secondaryButton, width: 36, minHeight: 36, padding: 0, fontSize: 20 }}>×</button></div>
+      {managedPerson && <div className="workspace-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !manageBusy) setManagedPerson(null) }}>
+        <section ref={manageDialogRef} tabIndex={-1} className="workspace-modal-panel" role="dialog" aria-modal="true" aria-labelledby="manage-user-title" style={{ width: 'min(100%, 600px)' }}>
+          <header><div><h2 id="manage-user-title">Manage team member</h2><p style={{ margin: '5px 0 0', color: 'var(--muted)', fontSize: 12 }}>{managedPerson.email}</p></div><button type="button" aria-label="Close user management" disabled={manageBusy} onClick={() => setManagedPerson(null)} style={{ ...styles.secondaryButton, width: 38, minHeight: 38, padding: 0, fontSize: 20 }}>×</button></header>
           {managedPerson._loading || !managedForm ? <p role="status" style={{ color: 'var(--muted)', fontSize: 13 }}>Loading user details…</p> : <>
             <form onSubmit={saveProfile} style={{ display: 'grid', gap: 11 }}>
               <label style={{ display: 'grid', gap: 5, fontSize: 12, fontWeight: 650 }}>Full name<input required minLength={2} maxLength={150} value={managedForm.fullName} onChange={(event) => setManagedForm({ ...managedForm, fullName: event.target.value })} style={styles.input} /></label>
@@ -252,21 +255,17 @@ function UsersPage({ scope = 'superadmin', inviteRequestKey = 0 }) {
         </section>
       </div>}
 
-      {inviteOpen && <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !inviteBusy) setInviteOpen(false) }} style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'grid', placeItems: 'center', padding: 18, background: 'rgba(15,20,17,.48)' }}>
-        <section role="dialog" aria-modal="true" aria-labelledby="invite-title" style={{ width: 'min(100%, 520px)', maxHeight: 'min(90vh, 720px)', overflowY: 'auto', padding: 24, border: '1px solid var(--line)', borderRadius: 22, background: 'var(--surface)', color: 'var(--ink)', boxShadow: '0 24px 80px rgba(0,0,0,.24)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 18 }}><div><h2 id="invite-title" style={{ margin: 0, fontFamily: 'Sora, Inter, sans-serif', fontSize: 22 }}>Invite a team member</h2><p style={{ margin: '6px 0 0', color: 'var(--muted)', fontSize: 12, lineHeight: 1.5 }}>They’ll receive a one-time email link to set their password. The position suggests the role; you can change it below.</p></div><button type="button" aria-label="Close invitation form" onClick={() => setInviteOpen(false)} style={{ width: 36, height: 36, border: '1px solid var(--line)', borderRadius: 12, background: 'var(--surface)', color: 'var(--ink)', fontSize: 20, cursor: 'pointer' }}>×</button></div>
-          <form onSubmit={sendInvite} style={{ display: 'grid', gap: 13 }}>
-            <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 650 }}>Full name<input required minLength={2} maxLength={150} value={invite.fullName} onChange={(event) => setInvite({ ...invite, fullName: event.target.value })} style={styles.input} /></label>
-            <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 650 }}>Bank 78 email<input required type="email" placeholder="firstname.lastname@bank78.co" value={invite.email} onChange={(event) => setInvite({ ...invite, email: event.target.value })} style={styles.input} /></label>
-            <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 650 }}>Department<select required value={invite.departmentId} onChange={(event) => setInvite({ ...invite, departmentId: event.target.value })} style={styles.input}><option value="">Choose a department</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label>
-            <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 650 }}>Position <span style={{ color: 'var(--muted)', fontWeight: 400 }}>Optional</span><select value={invite.positionId} onChange={(event) => { const positionId = event.target.value; const position = positions.find((item) => item.id === positionId); const suggested = availableRoles.find((role) => role.name?.trim().toLowerCase() === position?.title?.trim().toLowerCase()); setInvite((current) => ({ ...current, positionId, roleId: suggested?.id || '' })) }} style={styles.input}><option value="">Choose a position</option>{positions.map((position) => <option key={position.id} value={position.id}>{position.title}</option>)}</select></label>
-            <label style={{ display: 'grid', gap: 6, fontSize: 12, fontWeight: 650 }}>Role<select value={invite.roleId} onChange={(event) => setInvite((current) => ({ ...current, roleId: event.target.value }))} style={styles.input}><option value="">Use position default</option>{availableRoles.filter((role) => !role.name?.toLowerCase().includes('super admin')).map((role) => <option key={role.id} value={role.id}>{role.name}{role.id === suggestedInviteRole?.id ? ' · suggested' : ''}</option>)}</select><span style={{ color: 'var(--muted)', fontWeight: 400 }}>The Employee role is included automatically. A selected role is added to it.</span></label>
-            {error && <p role="alert" style={{ margin: 0, color: 'var(--error-text)', fontSize: 12 }}>{error}</p>}
-            <button className="reference-submit" type="submit" disabled={inviteBusy || !isApiConfigured()} style={{ marginTop: 4 }}>{inviteBusy ? 'Sending invitation…' : 'Send invitation'}</button>
-            {!isApiConfigured() && <p style={{ margin: 0, color: 'var(--muted)', fontSize: 11 }}>Connect the API to invite people.</p>}
-          </form>
-        </section>
-      </div>}
+      {inviteOpen && <InviteTeamMemberDialog
+        onClose={() => setInviteOpen(false)}
+        onBulkUpload={() => { setInviteOpen(false); setBulkInviteOpen(true) }}
+        onComplete={(result) => {
+          setNotice(result.emailSent ? `Invitation sent to ${result.email}.` : `The account was created, but the email could not be sent. Use Resend invitation after email is configured.`)
+          setInviteOpen(false)
+          setFilter('All')
+          setPage(1)
+          setRefreshKey((key) => key + 1)
+        }}
+      />}
       {bulkInviteOpen && <BulkInviteDialog onClose={() => setBulkInviteOpen(false)} onComplete={(result) => { setNotice(`${result.invited || 0} people invited from the CSV.`); setRefreshKey((key) => key + 1) }} />}
     </>
   )

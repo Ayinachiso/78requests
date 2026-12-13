@@ -20,7 +20,7 @@ This guide tracks the frontend/backend integration boundary for 78 Requests. The
 | Finance | Finance home, payments, payout review, result, breakdown, own requests, and updates under `src/pages/finance/`; no payment is sent. |
 | Notifications, accessibility controls, PWA installation/offline | Product requirements remain to be confirmed and integrated. Theme and responsive navigation are local UI preferences. |
 
-Sidebar, theme, and accessibility preferences are local UI state. The Super Admin tour is paused. Internal Auditor role and permissions remain a product decision.
+Sidebar, theme, and accessibility preferences are local UI state. The Super Admin tour is paused. Internal Auditor is no longer an available managed role.
 
 ## Current integration files
 

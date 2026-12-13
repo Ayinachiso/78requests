@@ -7,7 +7,7 @@ import { managementApi } from '../../services/managementApi.js'
 import { auditApi } from '../../services/auditApi.js'
 import { isApiConfigured } from '../../services/apiClient.js'
 
-function OverviewPage({ onNavigate, onInvite, currentUser }) {
+function OverviewPage({ onNavigate, onInvite, currentUser, refreshKey = 0 }) {
   const [people, setPeople] = useState([])
   const [activity, setActivity] = useState([])
   const [totalCount, setTotalCount] = useState(0)
@@ -18,6 +18,7 @@ function OverviewPage({ onNavigate, onInvite, currentUser }) {
 
   useEffect(() => {
     if (!isApiConfigured()) { setLoading(false); return undefined }
+    setLoading(true)
     let active = true
     Promise.allSettled([
       managementApi.listUsers({ page: 1, pageSize: 100 }),
@@ -40,7 +41,7 @@ function OverviewPage({ onNavigate, onInvite, currentUser }) {
       } else setActivityError(auditResult.reason?.message || 'Activity could not be loaded.')
     }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [currentUser?.id])
+  }, [currentUser?.id, refreshKey])
 
   const followUps = people.filter((person) => ['Created', 'Invited', 'Suspended'].includes(person.status)).slice(0, 4)
   const name = currentUser?.fullName || currentUser?.name || currentUser?.email || ''
