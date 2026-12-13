@@ -20,6 +20,7 @@ function AcceptInvitation({ onComplete }) {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(() => token ? '' : 'This invitation link is missing or incomplete. Ask your administrator for a new one.')
   const [complete, setComplete] = useState(false)
@@ -58,11 +59,10 @@ function AcceptInvitation({ onComplete }) {
     }
   }
 
-  return <main className="setup-shell invitation-shell">
-    <div className="setup-content">
+  return <main className="setup-shell invitation-shell password-page-shell">
+    <div className="setup-content password-page-content">
       <Brand className="setup-brand" />
-      <section className="setup-card challenge-card" aria-labelledby="invitation-title">
-        <span className="setup-badge setup-card-badge">Bank 78 invitation</span>
+      <section className="setup-card challenge-card password-page-card" aria-labelledby="invitation-title">
         <h1 id="invitation-title">{complete ? 'Your account is ready' : 'Set your password'}</h1>
         {complete ? <>
           <p className="setup-description">Your invitation has been accepted. Sign in with your company email and new password.</p>
@@ -76,8 +76,11 @@ function AcceptInvitation({ onComplete }) {
               <button className="reference-eye" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)} disabled={busy}><PasswordEye visible={showPassword} /></button>
             </div>
             <label className="reference-label setup-confirm-label" htmlFor="invite-confirm-password">Confirm password</label>
-            <input className="reference-input" id="invite-confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} disabled={busy} />
-            <ul className="password-rules">{requirements.map(([label, check]) => <li className={check(password) ? 'rule-passed' : ''} key={label}><span aria-hidden="true">{check(password) ? '✓' : ''}</span>{label}</li>)}<li className={Boolean(password) && password === confirmPassword ? 'rule-passed' : ''}><span aria-hidden="true">{Boolean(password) && password === confirmPassword ? '✓' : ''}</span>Both passwords match</li></ul>
+            <div className="reference-password">
+              <input className="reference-input" id="invite-confirm-password" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} disabled={busy} />
+              <button className="reference-eye" type="button" aria-label={showConfirmPassword ? 'Hide password' : 'Show password'} aria-pressed={showConfirmPassword} onClick={() => setShowConfirmPassword((value) => !value)} disabled={busy}><PasswordEye visible={showConfirmPassword} /></button>
+            </div>
+            <ul className="password-rules">{requirements.filter(([label]) => label !== 'No more than 128 characters').map(([label, check]) => <li className={check(password) ? 'rule-passed' : ''} key={label}><span aria-hidden="true">{check(password) ? '✓' : ''}</span>{label}</li>)}<li className={Boolean(password) && password === confirmPassword ? 'rule-passed' : ''}><span aria-hidden="true">{Boolean(password) && password === confirmPassword ? '✓' : ''}</span>Both passwords match</li></ul>
             <p className="reference-error setup-error" role="alert">{error}</p>
             <button className="reference-submit setup-submit" type="submit" disabled={busy || !token}>{busy ? 'Setting password…' : 'Accept invitation'}</button>
           </form>

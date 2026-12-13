@@ -23,7 +23,7 @@ function ForgotPassword({ onBack }) {
       {sent ? <>
         <span className="auth-recovery-icon" aria-hidden="true">➤</span>
         <h1 id="forgot-title">Check your email</h1>
-        <p className="auth-subtitle">If {email} has an active account, a reset link is on its way. For local testing, open Mailpit at <a href="http://localhost:8025" target="_blank" rel="noreferrer">localhost:8025</a>.</p>
+        <p className="auth-subtitle">If {email} has an active account, a reset link is on its way. Check your inbox and follow the instructions in the message.</p>
         <button className="auth-secondary-link" type="button" onClick={onBack}>Back to sign in</button>
       </> : <>
         <h1 id="forgot-title">Forgot your password?</h1>

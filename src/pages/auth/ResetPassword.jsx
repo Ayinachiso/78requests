@@ -31,9 +31,9 @@ function ResetPassword({ onComplete, mode = 'standard', completionLabel = 'Back 
     finally { setBusy(false) }
   }
 
-  return <main className={`auth-recovery-shell auth-password-reset-shell ${mode === 'invitation' ? 'auth-invitation-reset-shell' : ''}`}>
+  return <main className={`auth-recovery-shell auth-password-reset-shell password-page-shell ${mode === 'invitation' ? 'auth-invitation-reset-shell' : ''}`}>
     <Brand className="auth-recovery-brand" />
-    <section className="auth-recovery-card auth-reset-card" aria-labelledby="reset-title">
+    <section className="auth-recovery-card auth-reset-card password-page-card" aria-labelledby="reset-title">
       {complete ? <>
         <span className="auth-recovery-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="m8 16 5 5L24 9" /></svg></span>
         <h1 id="reset-title">Password updated</h1>
@@ -41,15 +41,15 @@ function ResetPassword({ onComplete, mode = 'standard', completionLabel = 'Back 
         <button className="reference-submit" type="button" onClick={onComplete}>{completionLabel}</button>
       </> : <>
         <h1 id="reset-title">Choose a new password</h1>
-        <p className="auth-subtitle">{mode === 'invitation' ? 'This replaces the temporary password from IT. You’ll use the new password the next time you sign in.' : 'Choose a password you haven’t used before. You’ll use it the next time you sign in.'}</p>
+        <p className="auth-subtitle">{mode === 'invitation' ? 'This replaces the temporary password from IT. You’ll use the new password the next time you sign in.' : 'Pick a password you haven’t used before. You’ll still need a code from your authenticator app to sign in.'}</p>
         <form className="reference-form" onSubmit={submit} noValidate>
           <label className="reference-label" htmlFor="reset-new-password">New password</label>
           <div className="reference-password"><input className="reference-input" id="reset-new-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /><button className="reference-eye" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((value) => !value)}><PasswordEye visible={showPassword} /></button></div>
           <label className="reference-label setup-confirm-label" htmlFor="reset-confirm-password">Confirm new password</label>
           <div className="reference-password"><input className="reference-input" id="reset-confirm-password" type={showConfirmation ? 'text' : 'password'} autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /><button className="reference-eye" type="button" aria-label={showConfirmation ? 'Hide password' : 'Show password'} onClick={() => setShowConfirmation((value) => !value)}><PasswordEye visible={showConfirmation} /></button></div>
-          <ul className="password-rules">{checks.map(([label, test]) => <li className={test(password) ? 'rule-passed' : ''} key={label}><span aria-hidden="true">{test(password) ? '✓' : ''}</span>{label}</li>)}<li className={password && password === confirmation ? 'rule-passed' : ''}><span aria-hidden="true">{password && password === confirmation ? '✓' : ''}</span>Both passwords match</li></ul>
+          <ul className="password-rules">{checks.filter(([label]) => label !== 'No more than 128 characters').map(([label, test]) => <li className={test(password) ? 'rule-passed' : ''} key={label}><span aria-hidden="true">{test(password) ? '✓' : ''}</span>{label}</li>)}<li className={password && password === confirmation ? 'rule-passed' : ''}><span aria-hidden="true">{password && password === confirmation ? '✓' : ''}</span>Both passwords match</li></ul>
           <p className="reference-error setup-error" role="alert">{error}</p>
-          <button className="reference-submit" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Continue'}</button>
+          <button className="reference-submit" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save new password'}</button>
         </form>
       </>}
     </section>

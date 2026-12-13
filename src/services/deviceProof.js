@@ -11,7 +11,7 @@ function openKeyDatabase() {
 }
 
 async function getDeviceKeyPair() {
-  if (!globalThis.crypto?.subtle || !globalThis.indexedDB) throw new Error('This browser cannot securely store a device key. Use a current browser on HTTPS or localhost.')
+  if (!globalThis.crypto?.subtle || !globalThis.indexedDB) throw new Error('This browser cannot securely store a device key. Use a supported browser on a secure connection.')
   const db = await openKeyDatabase()
   const pair = await new Promise((resolve, reject) => {
     const request = db.transaction(keyStoreName).objectStore(keyStoreName).get('dpop')
@@ -39,10 +39,14 @@ function base64Url(bytes) {
 function encodeText(value) { return base64Url(new TextEncoder().encode(value)) }
 
 export async function createDeviceProof(method, url) {
-  const { privateKey, publicKey } = await getDeviceKeyPair()
-  const { kty, crv, x, y } = await crypto.subtle.exportKey('jwk', publicKey)
-  const header = encodeText(JSON.stringify({ typ: 'dpop+jwt', alg: 'ES256', jwk: { kty, crv, x, y } }))
-  const payload = encodeText(JSON.stringify({ jti: crypto.randomUUID(), htm: method.toUpperCase(), htu: url, iat: Math.floor(Date.now() / 1000) }))
-  const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, new TextEncoder().encode(`${header}.${payload}`))
-  return `${header}.${payload}.${base64Url(signature)}`
+  try {
+    const { privateKey, publicKey } = await getDeviceKeyPair()
+    const { kty, crv, x, y } = await crypto.subtle.exportKey('jwk', publicKey)
+    const header = encodeText(JSON.stringify({ typ: 'dpop+jwt', alg: 'ES256', jwk: { kty, crv, x, y } }))
+    const payload = encodeText(JSON.stringify({ jti: crypto.randomUUID(), htm: method.toUpperCase(), htu: url, iat: Math.floor(Date.now() / 1000) }))
+    const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, new TextEncoder().encode(`${header}.${payload}`))
+    return `${header}.${payload}.${base64Url(signature)}`
+  } catch {
+    throw new Error('Secure sign-in could not be prepared on this device. Try again in an up-to-date browser.')
+  }
 }

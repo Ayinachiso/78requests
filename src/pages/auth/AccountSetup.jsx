@@ -43,12 +43,12 @@ function AccountSetup({ account, onComplete }) {
   }
 
   return (
-    <main className="setup-shell password-setup-shell">
-      <div className="setup-content password-setup-content">
+    <main className="setup-shell password-setup-shell password-page-shell">
+      <div className="setup-content password-setup-content password-page-content">
         <Brand className="setup-brand" />
-        <section className="setup-card password-setup-card" aria-labelledby="setup-title">
+        <section className="setup-card password-setup-card password-page-card" aria-labelledby="setup-title">
           <h1 id="setup-title">Choose a new password</h1>
-          <p className="setup-description">This replaces the temporary password from IT. You’ll use the new password the next time you sign in.</p>
+          <p className="setup-description">Pick a password you haven’t used before. You’ll still need a code from your authenticator app to sign in.</p>
           <form className="setup-form" onSubmit={handleSubmit} noValidate>
             <label className="reference-label" htmlFor="new-password">New password</label>
             <div className="reference-password">
@@ -79,7 +79,7 @@ function AccountSetup({ account, onComplete }) {
             </div>
 
             <ul className="password-rules">
-              {passwordRules.map((rule) => {
+              {passwordRules.filter((rule) => rule.label !== 'No more than 128 characters').map((rule) => {
                 const passed = rule.test(password)
                 return <li className={passed ? 'rule-passed' : ''} key={rule.label}><span aria-hidden="true">{passed ? '✓' : ''}</span>{rule.label}</li>
               })}
@@ -87,7 +87,7 @@ function AccountSetup({ account, onComplete }) {
             </ul>
             <p className="reference-error setup-error" role="alert">{error}</p>
             <button className="reference-submit setup-submit" type="submit" disabled={busy}>
-              {busy ? 'Saving password…' : 'Continue'}
+              {busy ? 'Saving password…' : 'Save new password'}
               <span aria-hidden="true">→</span>
             </button>
           </form>

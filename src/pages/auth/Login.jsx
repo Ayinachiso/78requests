@@ -39,7 +39,7 @@ export function PromoPanel() {
   )
 }
 
-function Login({ onSetupRequired, onSignedIn, onForgotPassword, onTwoStepChallenge, onTwoStepSetupRequired, variant = 'admin' }) {
+function Login({ onSetupRequired, onSignedIn, onForgotPassword, onTwoStepChallenge, onTwoStepSetupRequired, notice = '', variant = 'admin' }) {
   const isEmployee = variant === 'employee'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -102,6 +102,7 @@ function Login({ onSetupRequired, onSignedIn, onForgotPassword, onTwoStepChallen
               <button className="reference-eye" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)} disabled={busy}><PasswordEye visible={showPassword} /></button>
             </div>
             <button className="password-forgot" type="button" onClick={handleForgotPassword} disabled={busy}>Forgot password?</button>
+            <p className="reference-notice" role="status">{notice}</p>
             <p className="reference-error" role="alert">{error}</p>
             <button className="reference-submit signin-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Continue'}</button>
           </form>

@@ -17,12 +17,12 @@ export async function signIn(email, password) {
   const proof = await createDeviceProof('POST', loginUrl)
   const result = await apiRequest(endpoints.login, { method: 'POST', auth: false, credentials: 'include', headers: { DPoP: proof }, body: { email: normalizedEmail, password } })
   if (result?.mfaRequired) return { ...result, requiresTwoStepVerification: true, email: normalizedEmail }
-  if (!result?.accessToken) throw new Error('The API did not return an access token. Check the backend response.')
+  if (!result?.accessToken) throw new Error('We could not sign you in. Check your details and try again.')
   setAuthTokens({ access: result.accessToken, refreshAvailable: result.canRefresh })
   if (result.mustChangePassword) return { ...result, requiresAccountSetup: true }
 
   const user = await getSession()
-  if (!user) throw new Error('Your credentials were accepted, but the API did not return your account details. Please sign in again.')
+  if (!user) throw new Error('We could not load your account details. Please sign in again.')
   return { ...result, user, requiresTwoStepSetup: Boolean(result.twoFactorSetupRequired) }
 }
 
@@ -35,6 +35,15 @@ export async function setPassword({ temporaryPassword, newPassword }) {
   // Password changes revoke all sessions; send the person back through sign-in.
   clearAccessToken()
   return { reauthenticate: true }
+}
+
+/** Change a signed-in person's password and clear the sessions revoked by the API. */
+export async function changeCurrentPassword({ currentPassword, newPassword }) {
+  await apiRequest(endpoints.changePassword, {
+    method: 'POST',
+    body: { currentPassword, newPassword },
+  })
+  clearAccessToken()
 }
 
 export async function acceptInvitation({ token, newPassword }) {
@@ -86,9 +95,9 @@ export async function verifyTwoStepSignIn({ mfaToken, code }) {
   const url = new URL('/api/auth/verify-mfa', import.meta.env.DEV ? window.location.origin : (import.meta.env.VITE_API_BASE_URL || window.location.origin)).toString()
   const proof = await createDeviceProof('POST', url)
   const result = await apiRequest('/api/auth/verify-mfa', { method: 'POST', auth: false, credentials: 'include', headers: { DPoP: proof }, body: { mfaToken, code } })
-  if (!result?.accessToken) throw new Error('The API did not return an access token after code verification.')
+  if (!result?.accessToken) throw new Error('We could not finish signing you in. Check your code and try again.')
   setAuthTokens({ access: result.accessToken, refreshAvailable: result.canRefresh })
   const user = await getSession()
-  if (!user) throw new Error('Your code was accepted, but the API did not return your account details. Please sign in again.')
+  if (!user) throw new Error('We could not load your account details. Please sign in again.')
   return { ...result, user, requiresTwoStepSetup: Boolean(result.twoFactorSetupRequired) }
 }
