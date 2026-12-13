@@ -1,15 +1,22 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Button, PageTitle, Surface } from '../../components/ProcurementUI.jsx'
+import Icon from '../../components/Icon.jsx'
 import { workflowApi } from '../../services/workflowApi.js'
 import { useApiResource, apiItems } from '../../services/useApiResource.js'
 import { dateTime } from '../../services/requestPresentation.js'
 import { notificationPage } from '../../services/notificationNavigation.js'
+import FinanceFilterMenu from '../finance/FinanceFilterMenu.jsx'
+import '../../styles/finance-dashboard.css'
+
+const updateFilters = [{ value: 'Unread', label: 'Unread' }, { value: 'Read', label: 'Read' }]
 
 export default function UpdatesPage({ role, onNavigate, onSelectRequest, onSelectPayment }) {
   const resource = useApiResource(() => workflowApi.notifications({ page: 1, pageSize: 100 }), [role])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const rows = apiItems(resource.data)
+  const [selectedFilters, setSelectedFilters] = useState(() => new Set())
+  const allRows = apiItems(resource.data)
+  const rows = useMemo(() => allRows.filter((item) => !selectedFilters.size || selectedFilters.has(item.isRead ? 'Read' : 'Unread')), [allRows, selectedFilters])
   const markAll = async () => {
     setBusy(true); setError('')
     try { await workflowApi.markAllNotificationsRead(); resource.reload(); window.dispatchEvent(new Event('78requests:notifications-updated')) }
@@ -23,15 +30,22 @@ export default function UpdatesPage({ role, onNavigate, onSelectRequest, onSelec
     }
     if (item.requestId) onSelectRequest?.({ id: item.requestId, requestId: item.requestId })
     if (role === 'finance' && item.requestId) onSelectPayment?.({ id: item.requestId, requestId: item.requestId, referenceNo: item.referenceNo, title: item.requestTitle })
-    const page = notificationPage(role, item)
-    onNavigate(role, page)
+    onNavigate(role, notificationPage(role, item))
   }
-  return <><PageTitle title="Updates" description="Notifications from your account." actions={<Button variant="secondary" disabled={busy || rows.length === 0} onClick={markAll}>{busy ? 'Updating…' : 'Mark all read'}</Button>} />
-    <Surface style={{ padding: '4px 14px' }}>
-      {resource.loading && <p className="finance-empty-state">Loading notifications from the API…</p>}
+  const finance = role === 'finance'
+
+  return <div className={finance ? 'finance-updates-screen' : ''}>
+    <PageTitle title="Updates" description={finance ? 'What has happened to your requests.' : 'Notifications from your account.'} actions={<Button variant="secondary" disabled={busy || allRows.length === 0} onClick={markAll}>{busy ? 'Updating…' : 'Mark all read'}</Button>} />
+    <Surface className={finance ? 'finance-updates-surface' : ''}>
+      {finance && <div className="finance-updates-toolbar"><FinanceFilterMenu options={updateFilters} selected={selectedFilters} onToggle={(value) => setSelectedFilters((current) => { const next = new Set(current); next.has(value) ? next.delete(value) : next.add(value); return next })} onClear={() => setSelectedFilters(new Set())} /></div>}
+      {resource.loading && <p role="status" className="finance-empty-state">Loading updates…</p>}
       {(resource.error || error) && <p role="alert" className="finance-empty-state">{error || resource.error}</p>}
-      {!resource.loading && !resource.error && rows.length === 0 && <p className="finance-empty-state">No notifications yet.</p>}
-      {rows.map((item, index) => <button key={item.id} type="button" onClick={() => open(item)} style={{ width: '100%', display: 'grid', gridTemplateColumns: '10px minmax(0,1fr) 20px', alignItems: 'center', gap: 12, padding: '15px 5px', border: 0, borderTop: index ? '1px solid var(--line)' : 0, background: 'transparent', color: 'var(--ink)', textAlign: 'left', cursor: 'pointer' }}><span aria-label={item.isRead ? 'Read' : 'Unread'} style={{ width: 8, height: 8, borderRadius: '50%', background: item.isRead ? 'transparent' : 'var(--ink)', border: item.isRead ? '1px solid var(--line)' : 0 }} /><span><b style={{ display: 'block', fontSize: 13, fontWeight: item.isRead ? 450 : 650, lineHeight: 1.4 }}>{item.title || item.message}</b>{item.title && item.message && <span style={{ display: 'block', marginTop: 3, color: 'var(--muted)', fontSize: 12 }}>{item.message}</span>}<time style={{ display: 'block', marginTop: 3, color: 'var(--muted)', fontSize: 11 }}>{dateTime(item.createdAt)}</time></span><span aria-hidden="true" style={{ color: 'var(--muted)' }}>→</span></button>)}
+      {!resource.loading && !resource.error && rows.length === 0 && <p className="finance-empty-state">{allRows.length ? 'No updates match these filters.' : 'No updates yet.'}</p>}
+      <div className="finance-updates-list">{rows.map((item) => <button key={item.id} type="button" onClick={() => open(item)} className={`finance-update-item ${item.isRead ? 'is-read' : 'is-unread'}`}>
+        <span className="finance-update-dot" aria-label={item.isRead ? 'Read update' : 'Unread update'} />
+        <span className="finance-update-copy"><b>{item.title || item.message || 'Request update'}</b>{item.title && item.message && <span>{item.message}</span>}<small><time>{dateTime(item.createdAt)}</time>{item.actionLabel && <><span aria-hidden="true">·</span><span>{item.actionLabel}</span></>}</small></span>
+        <Icon name="arrow" size={18} />
+      </button>)}</div>
     </Surface>
-  </>
+  </div>
 }

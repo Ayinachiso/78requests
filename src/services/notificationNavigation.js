@@ -1,8 +1,8 @@
 /** Choose the most useful existing screen for a notification the API returns. */
 export function notificationPage(role, notification) {
   if (!notification?.requestId) return 'updates'
+  if (notification.type === 'ApprovalNeeded' || role === 'approver') return 'review-request'
   if (role === 'procurement') return 'purchase-orders'
-  if (role === 'approver' || notification.type === 'ApprovalNeeded') return 'review-request'
   if (role === 'finance') {
     if (notification.type === 'RefundConfirmationNeeded') return 'receipt-check'
     if (notification.type === 'FinancePaymentNeeded') return 'pay-out'

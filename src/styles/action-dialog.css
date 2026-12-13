@@ -1,0 +1,148 @@
+.action-dialog-backdrop {
+  position: fixed;
+  z-index: 2000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(19, 22, 20, .42);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  animation: action-dialog-fade-in 140ms ease-out both;
+}
+
+.action-dialog {
+  width: min(100%, 480px);
+  max-height: min(90vh, 650px);
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid var(--line, #e7e4dc);
+  border-radius: 26px;
+  background: var(--surface, #fff);
+  color: var(--ink, #171717);
+  box-shadow: 0 25px 90px rgba(22, 35, 30, .24);
+  animation: action-dialog-rise-in 180ms ease-out both;
+}
+
+.action-dialog-heading {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 36px;
+  align-items: start;
+  gap: 13px;
+}
+
+.action-dialog-mark {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--mint, #a9eee2) 55%, var(--surface, #fff));
+  color: var(--ink, #171717);
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.action-dialog.is-danger .action-dialog-mark {
+  background: color-mix(in srgb, var(--status-danger-bg, #ffe4da) 78%, var(--surface, #fff));
+  color: var(--status-danger-fg, #8d321d);
+}
+
+.action-dialog-copy h2 {
+  margin: 2px 0 0;
+  font-family: Sora, Inter, sans-serif;
+  font-size: clamp(19px, 3vw, 23px);
+  line-height: 1.25;
+  letter-spacing: -.035em;
+}
+
+.action-dialog-copy p {
+  margin: 9px 0 0;
+  color: var(--muted, #626a80);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.action-dialog-close {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-muted, #f2f1ed);
+  color: var(--ink, #171717);
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.action-dialog-field {
+  display: grid;
+  gap: 8px;
+  margin-top: 22px;
+  color: var(--ink, #171717);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.action-dialog-field textarea {
+  width: 100%;
+  min-height: 108px;
+  resize: vertical;
+  padding: 12px 14px;
+  border: 1px solid var(--line, #dcd9d1);
+  border-radius: 15px;
+  background: var(--surface, #fff);
+  color: var(--ink, #171717);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.action-dialog-field textarea:focus-visible,
+.action-dialog button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--mint, #a9eee2) 75%, transparent);
+  outline-offset: 2px;
+}
+
+.action-dialog-field small { color: var(--status-danger-fg, #8d321d); font-size: 12px; font-weight: 550; }
+
+.action-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 25px;
+}
+
+.action-dialog-primary,
+.action-dialog-secondary {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--ink, #171717);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.action-dialog-primary { background: var(--ink, #171717); color: var(--on-inverse, #fff); }
+.action-dialog.is-danger .action-dialog-primary { border-color: var(--status-danger-fg, #8d321d); background: var(--status-danger-fg, #8d321d); color: #fff; }
+.action-dialog-secondary { border-color: var(--line, #dedbd3); background: var(--surface, #fff); color: var(--ink, #171717); }
+.action-dialog-primary:hover, .action-dialog-secondary:hover, .action-dialog-close:hover { filter: brightness(.96); }
+
+@keyframes action-dialog-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes action-dialog-rise-in { from { opacity: .75; transform: translateY(7px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .action-dialog-backdrop, .action-dialog { animation: none; }
+}
+
+@media (max-width: 520px) {
+  .action-dialog { padding: 20px; border-radius: 22px; }
+  .action-dialog-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .action-dialog-actions button { padding: 0 12px; }
+}
