@@ -1,18 +1,20 @@
 import { tokens } from '../styles/tokens.js'
+import { useDialogAccessibility } from './useDialogAccessibility.js'
 
 export function Button({ children, variant = 'primary', icon, onClick, type = 'button', disabled = false, ...props }) {
+  const { className = '', style = {}, ...buttonProps } = props
   const styles = {
     primary: { background: tokens.ink, color: 'var(--on-inverse)', border: `1px solid ${tokens.ink}` },
-    secondary: { background: tokens.surface, color: tokens.ink, border: `1px solid ${tokens.line}` },
+    secondary: { background: tokens.surface, color: tokens.ink, border: '1px solid var(--ink)' },
     mint: { background: tokens.mint, color: tokens.ink, border: `1px solid ${tokens.mint}` },
     quiet: { background: 'transparent', color: tokens.ink, border: '1px solid transparent' },
     danger: { background: tokens.errorBg, color: tokens.errorText, border: `1px solid ${tokens.errorBg}` },
   }
-  return <button type={type} disabled={disabled} onClick={onClick} {...props} style={{ minHeight: 48, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 9, padding: '0 18px', borderRadius: 999, font: '600 14px Inter, sans-serif', cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? .48 : 1, whiteSpace: 'nowrap', transition: 'transform .15s ease, box-shadow .15s ease, background .15s ease', ...styles[variant], ...props.style }}>{icon && <span aria-hidden="true">{icon}</span>}{children}</button>
+  return <button type={type} disabled={disabled} onClick={onClick} {...buttonProps} className={`procurement-button is-${variant}${className ? ` ${className}` : ''}`} style={{ minHeight: 46, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 9, padding: '0 18px', borderRadius: 999, font: '600 14px Inter, sans-serif', cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? .48 : 1, whiteSpace: 'nowrap', transition: 'transform .15s ease, box-shadow .15s ease, background .15s ease', ...styles[variant], ...style }}>{icon && <span aria-hidden="true">{icon}</span>}{children}</button>
 }
 
-export function Surface({ children, style = {}, as: Element = 'section', ...props }) {
-  return <Element {...props} style={{ minWidth: 0, padding: 22, border: `1px solid ${tokens.line}`, borderRadius: 24, background: tokens.surface, color: tokens.ink, ...style }}>{children}</Element>
+export function Surface({ children, style = {}, as: Element = 'section', className = '', ...props }) {
+  return <Element {...props} className={`procurement-surface${className ? ` ${className}` : ''}`} style={{ minWidth: 0, padding: 22, border: `1px solid var(--line-soft)`, borderRadius: 22, background: tokens.surface, color: tokens.ink, boxShadow: '0 10px 28px rgba(28,44,38,.045)', ...style }}>{children}</Element>
 }
 
 export function PageTitle({ eyebrow, title, description, actions, style = {} }) {
@@ -67,13 +69,14 @@ export function Notice({ children, tone = 'info' }) {
 }
 
 export function DataTable({ columns, rows, onRowClick }) {
-  return <div style={{ width: '100%', overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', font: '400 13px Inter, sans-serif' }}><thead><tr>{columns.map((column) => <th key={column.key} style={{ padding: '12px 13px', borderBottom: `1px solid ${tokens.line}`, color: tokens.muted, fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}>{column.label}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={row.id ?? index} onClick={() => onRowClick?.(row)} style={{ cursor: onRowClick ? 'pointer' : 'default' }}>{columns.map((column) => <td key={column.key} style={{ padding: '14px 13px', borderBottom: `1px solid ${tokens.line}`, color: tokens.ink, verticalAlign: 'middle', whiteSpace: column.nowrap ? 'nowrap' : 'normal' }}>{column.render ? column.render(row) : row[column.key]}</td>)}</tr>)}</tbody></table></div>
+  return <div style={{ width: '100%', overflowX: 'auto' }}><table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', textAlign: 'left', font: '400 13px Inter, sans-serif' }}><colgroup>{columns.map((column) => <col key={column.key} style={column.width ? { width: column.width } : undefined} />)}</colgroup><thead><tr>{columns.map((column) => <th key={column.key} style={{ padding: '12px 13px', borderBottom: `1px solid ${tokens.line}`, color: tokens.muted, fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{column.label}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={row.id ?? index} onClick={() => onRowClick?.(row)} style={{ cursor: onRowClick ? 'pointer' : 'default' }}>{columns.map((column) => <td key={column.key} style={{ padding: '14px 13px', borderBottom: `1px solid ${tokens.line}`, color: tokens.ink, verticalAlign: 'middle', whiteSpace: column.nowrap ? 'nowrap' : 'normal', overflowWrap: column.nowrap ? 'normal' : 'anywhere' }}>{column.render ? column.render(row) : row[column.key]}</td>)}</tr>)}</tbody></table></div>
 }
 
 export function Modal({ title, children, onClose, footer }) {
-  return <div role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }} style={{ position: 'fixed', zIndex: 40, inset: 0, display: 'grid', placeItems: 'center', padding: 18, background: 'rgba(20,20,20,.38)' }}>
-    <section role="dialog" aria-modal="true" aria-labelledby="dialog-title" style={{ width: 'min(100%, 520px)', maxHeight: 'min(88vh, 760px)', overflowY: 'auto', padding: 24, borderRadius: 24, background: tokens.surface, color: tokens.ink, boxShadow: '0 28px 90px rgba(20,20,20,.24)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 20 }}><h2 id="dialog-title" style={{ margin: 0, color: tokens.ink, font: '700 21px Sora, sans-serif' }}>{title}</h2><button type="button" aria-label="Close dialog" onClick={onClose} style={{ width: 36, height: 36, border: `1px solid ${tokens.line}`, borderRadius: '50%', background: tokens.surface, color: tokens.ink, fontSize: 20, cursor: 'pointer' }}>×</button></div>
+  const dialogRef = useDialogAccessibility({ onEscape: onClose })
+  return <div className="workspace-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <section ref={dialogRef} tabIndex={-1} className="workspace-modal-panel" role="dialog" aria-modal="true" aria-labelledby="dialog-title" style={{ width: 'min(100%, 520px)' }}>
+      <header><h2 id="dialog-title">{title}</h2><button type="button" aria-label="Close dialog" onClick={onClose} style={{ width: 38, height: 38, flex: '0 0 auto', border: `1px solid ${tokens.line}`, borderRadius: '50%', background: tokens.surface, color: tokens.ink, fontSize: 20, cursor: 'pointer' }}>×</button></header>
       <div>{children}</div>{footer && <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 9, marginTop: 23 }}>{footer}</div>}
     </section>
   </div>

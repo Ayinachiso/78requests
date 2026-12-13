@@ -3,9 +3,9 @@ import { apiRequest } from './apiClient.js'
 function route(routes, key, params = {}) {
   const value = routes[key]
   if (typeof value === 'function') return value(params)
-  if (typeof value !== 'string' || !value) throw new Error(`Configure the '${key}' route from the reviewed ASP.NET Core OpenAPI contract.`)
+  if (typeof value !== 'string' || !value) throw new Error('This feature is not available right now. Contact your administrator if it continues.')
   return value.replace(/:([A-Za-z][A-Za-z0-9_]*)/g, (match, name) => {
-    if (params[name] === undefined || params[name] === null) throw new Error(`Route '${key}' requires '${name}'.`)
+    if (params[name] === undefined || params[name] === null) throw new Error('We could not complete that action. Refresh the page and try again.')
     return encodeURIComponent(params[name])
   })
 }
@@ -25,7 +25,7 @@ function query(path, values = {}) {
  * operations; confirm route shape, verbs, DTOs and auth before wiring pages.
  */
 export function createProcurementWorkflowApi({ routes, request = apiRequest } = {}) {
-  if (!routes) throw new Error('Pass confirmed workflow routes from Swagger/OpenAPI.')
+  if (!routes) throw new Error('This feature is not available right now. Contact your administrator if it continues.')
   const read = (key, params, filters) => request(query(route(routes, key, params), filters))
   const write = (key, method, params, body) => request(route(routes, key, params), { method, ...(body === undefined ? {} : { body }) })
 
