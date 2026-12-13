@@ -39,7 +39,7 @@ function ReceiptPage({ onNavigate, requestId }) {
       {error && <p role="alert" className="employee-form-error">{error}</p>}
       <form onSubmit={submit}>
         <div style={{ display: 'grid', gap: 15, marginTop: 18 }}>
-          <label style={{ display: 'grid', gap: 8, color: '#141414', font: '600 12px Inter,sans-serif' }}>Receipt file<input required type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={(event) => setFile(event.target.files?.[0] || null)} style={{ padding: 14, border: '1px dashed #E6E2D9', borderRadius: 14, background: '#fafaf8' }} /><span style={{ color: '#5A607A', fontWeight: 400 }}>Select the supporting receipt file.</span></label>
+          <label style={{ display: 'grid', gap: 8, color: '#141414', font: '600 12px Inter,sans-serif' }}>Receipt file<input required type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(event) => setFile(event.target.files?.[0] || null)} style={{ padding: 14, border: '1px dashed #E6E2D9', borderRadius: 14, background: '#fafaf8' }} /><span style={{ color: '#5A607A', fontWeight: 400 }}>Select a PDF, JPG or PNG receipt.</span></label>
           <Field label="Amount paid" type="number" min="0.01" step="0.01" placeholder="Enter the total paid" value={amount} onChange={(event) => setAmount(event.target.value)} />
           <Field as="textarea" label="Note for Finance (optional)" placeholder="Add useful details about this payment" value={note} onChange={(event) => setNote(event.target.value)} style={{ minHeight: 90, padding: 12 }} />
         </div>
