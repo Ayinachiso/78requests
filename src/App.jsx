@@ -358,7 +358,7 @@ function App() {
           navigate('auth', 'sign-in')
           return
         }
-        enterWorkspace(account.email, account.returnRole || account.role)
+        enterWorkspace(account.email, account.returnRole || account.role, account.user)
       }} />
     }
     return <Login {...loginProps} variant={authVariant} />

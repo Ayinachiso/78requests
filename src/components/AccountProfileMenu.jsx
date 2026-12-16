@@ -5,15 +5,8 @@ import { changeCurrentPassword } from '../services/authApi.js'
 import { profilePictureApi } from '../services/profilePictureApi.js'
 import { managementApi } from '../services/managementApi.js'
 import { userFacingErrorMessage } from '../services/apiClient.js'
+import { usePasswordPolicy } from './usePasswordPolicy.js'
 import '../styles/account-profile-menu.css'
-
-const passwordRules = [
-  ['12 to 128 characters', (value) => value.length >= 12 && value.length <= 128],
-  ['An uppercase letter', (value) => /[A-Z]/.test(value)],
-  ['A lowercase letter', (value) => /[a-z]/.test(value)],
-  ['A number', (value) => /\d/.test(value)],
-  ['A symbol', (value) => /[^A-Za-z0-9]/.test(value)],
-]
 
 function initialsFor(name, email, role) {
   const source = name || email?.split('@')[0] || roleLabels[role] || 'You'
@@ -29,6 +22,7 @@ function ProfileAvatar({ name, email, role, src, size = 48, onAddPicture }) {
 }
 
 function AccountProfileMenu({ currentUser, role, onNavigate, onLogout, onCurrentUserUpdated, onPasswordChanged, onNotify }) {
+  const { policy, rules: passwordRules } = usePasswordPolicy()
   const [menuOpen, setMenuOpen] = useState(false)
   const [photoOpen, setPhotoOpen] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
@@ -254,7 +248,7 @@ function AccountProfileMenu({ currentUser, role, onNavigate, onLogout, onCurrent
       setPasswordError('Choose a password different from your current one.')
       return
     }
-    if (!passwordRules.every(([, check]) => check(newPassword))) {
+    if (!passwordRules.every((rule) => rule.test(newPassword))) {
       setPasswordError('Meet each password requirement before saving.')
       return
     }
@@ -291,7 +285,7 @@ function AccountProfileMenu({ currentUser, role, onNavigate, onLogout, onCurrent
 
   const dialogOpen = photoOpen || passwordOpen
   const accept = allowedTypes.join(',') || 'image/*'
-  const requirements = passwordRules.map(([label, check]) => ({ label, met: check(newPassword) }))
+  const requirements = passwordRules.map(({ label, test }) => ({ label, met: test(newPassword) }))
 
   const profileMenu = <div className="account-profile-anchor" ref={anchorRef}>
     <button
@@ -347,13 +341,13 @@ function AccountProfileMenu({ currentUser, role, onNavigate, onLogout, onCurrent
         <header className="account-dialog-header"><div><h2 id="account-password-title">Change password</h2><p>Choose a new password for your account.</p></div><button type="button" className="account-dialog-close" aria-label="Close password form" onClick={() => setPasswordOpen(false)}>×</button></header>
         <form className="account-password-form" onSubmit={submitPasswordChange}>
           <label className="account-field">Current password<input type="password" autoComplete="current-password" required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /></label>
-          <label className="account-field">New password<input type="password" autoComplete="new-password" required maxLength={128} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></label>
+          <label className="account-field">New password<input type="password" autoComplete="new-password" required maxLength={policy.maxLength} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></label>
           <ul className="account-password-rules">{requirements.map((rule) => <li key={rule.label} className={rule.met ? 'is-met' : ''}><span aria-hidden="true">{rule.met ? '✓' : '·'}</span>{rule.label}</li>)}</ul>
           <label className="account-field">Confirm new password<input type="password" autoComplete="new-password" required maxLength={128} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
           {passwordServerRules.length > 0 && <ul className="account-server-rules">{passwordServerRules.map((rule) => <li key={rule}>{rule}</li>)}</ul>}
           {passwordError && <p className="account-form-error" role="alert">{passwordError}</p>}
           <p className="account-password-note">You’ll need to sign in again after changing your password.</p>
-          <button className="account-primary-button" type="submit" disabled={passwordBusy || !currentPassword || !passwordRules.every(([, check]) => check(newPassword)) || newPassword !== confirmPassword}>{passwordBusy ? 'Changing password…' : 'Change password'}</button>
+          <button className="account-primary-button" type="submit" disabled={passwordBusy || !currentPassword || !passwordRules.every((rule) => rule.test(newPassword)) || newPassword !== confirmPassword}>{passwordBusy ? 'Changing password…' : 'Change password'}</button>
         </form>
       </section>}
     </div>, portalRoot)}

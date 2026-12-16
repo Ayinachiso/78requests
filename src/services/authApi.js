@@ -19,7 +19,10 @@ export async function signIn(email, password) {
   if (result?.mfaRequired) return { ...result, requiresTwoStepVerification: true, email: normalizedEmail }
   if (!result?.accessToken) throw new Error('We could not sign you in. Check your details and try again.')
   setAuthTokens({ access: result.accessToken, refreshAvailable: result.canRefresh })
-  if (result.mustChangePassword) return { ...result, requiresAccountSetup: true }
+  if (result.mustChangePassword) {
+    const user = await getSession()
+    return { ...result, user, requiresAccountSetup: true }
+  }
 
   const user = await getSession()
   if (!user) throw new Error('We could not load your account details. Please sign in again.')
@@ -32,9 +35,8 @@ export async function setPassword({ temporaryPassword, newPassword }) {
     method: 'POST',
     body: { currentPassword: temporaryPassword, newPassword },
   })
-  // Password changes revoke all sessions; send the person back through sign-in.
-  clearAccessToken()
-  return { reauthenticate: true }
+  // The API keeps the current access token usable so first-login setup can continue.
+  return { user: await getSession() }
 }
 
 /** Change a signed-in person's password and clear the sessions revoked by the API. */

@@ -2,15 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { acceptInvitation } from '../../services/authApi.js'
 import { Brand } from '../../components/Brand.jsx'
 import PasswordEye from '../../components/PasswordEye.jsx'
-
-const requirements = [
-  ['At least 12 characters', (value) => value.length >= 12],
-  ['No more than 128 characters', (value) => value.length > 0 && value.length <= 128],
-  ['An uppercase and a lowercase letter', (value) => /[a-z]/.test(value) && /[A-Z]/.test(value)],
-  ['A number and a symbol', (value) => /\d/.test(value) && /[^A-Za-z0-9]/.test(value)],
-]
+import { usePasswordPolicy } from '../../components/usePasswordPolicy.js'
 
 function AcceptInvitation({ onComplete }) {
+  const { policy, rules: requirements } = usePasswordPolicy()
   const [token, setToken] = useState(() => {
     const value = new URLSearchParams(window.location.search).get('token') || ''
     // Remove the one-time invitation token before rendering more UI or loading assets.
@@ -24,7 +19,7 @@ function AcceptInvitation({ onComplete }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(() => token ? '' : 'This invitation link is missing or incomplete. Ask your administrator for a new one.')
   const [complete, setComplete] = useState(false)
-  const valid = useMemo(() => Boolean(token) && requirements.every(([, check]) => check(password)) && password === confirmPassword, [token, password, confirmPassword])
+  const valid = useMemo(() => Boolean(token) && requirements.every((rule) => rule.test(password)) && password === confirmPassword, [token, password, confirmPassword, requirements])
 
   useEffect(() => {
     let meta = document.querySelector('meta[name="referrer"]')
@@ -72,15 +67,15 @@ function AcceptInvitation({ onComplete }) {
           <form className="setup-form" onSubmit={handleSubmit} noValidate>
             <label className="reference-label" htmlFor="invite-password">New password</label>
             <div className="reference-password">
-              <input className="reference-input" id="invite-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} disabled={busy} />
+              <input className="reference-input" id="invite-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" maxLength={policy.maxLength} value={password} onChange={(event) => setPassword(event.target.value)} disabled={busy} />
               <button className="reference-eye" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)} disabled={busy}><PasswordEye visible={showPassword} /></button>
             </div>
             <label className="reference-label setup-confirm-label" htmlFor="invite-confirm-password">Confirm password</label>
             <div className="reference-password">
-              <input className="reference-input" id="invite-confirm-password" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} disabled={busy} />
+              <input className="reference-input" id="invite-confirm-password" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" maxLength={policy.maxLength} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} disabled={busy} />
               <button className="reference-eye" type="button" aria-label={showConfirmPassword ? 'Hide password' : 'Show password'} aria-pressed={showConfirmPassword} onClick={() => setShowConfirmPassword((value) => !value)} disabled={busy}><PasswordEye visible={showConfirmPassword} /></button>
             </div>
-            <ul className="password-rules">{requirements.filter(([label]) => label !== 'No more than 128 characters').map(([label, check]) => <li className={check(password) ? 'rule-passed' : ''} key={label}><span aria-hidden="true">{check(password) ? '✓' : ''}</span>{label}</li>)}<li className={Boolean(password) && password === confirmPassword ? 'rule-passed' : ''}><span aria-hidden="true">{Boolean(password) && password === confirmPassword ? '✓' : ''}</span>Both passwords match</li></ul>
+            <ul className="password-rules">{requirements.map(({ label, test }) => <li className={test(password) ? 'rule-passed' : ''} key={label}><span aria-hidden="true">{test(password) ? '✓' : ''}</span>{label}</li>)}<li className={Boolean(password) && password === confirmPassword ? 'rule-passed' : ''}><span aria-hidden="true">{Boolean(password) && password === confirmPassword ? '✓' : ''}</span>Both passwords match</li></ul>
             <p className="reference-error setup-error" role="alert">{error}</p>
             <button className="reference-submit setup-submit" type="submit" disabled={busy || !token}>{busy ? 'Setting password…' : 'Accept invitation'}</button>
           </form>
