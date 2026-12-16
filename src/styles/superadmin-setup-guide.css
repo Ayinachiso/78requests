@@ -1,0 +1,306 @@
+.sa-setup-guide {
+  margin: 0 0 18px;
+  padding: 22px 24px 20px;
+  border: 1px solid var(--line-soft);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 14px 32px rgba(22, 38, 31, 0.07);
+  color: var(--ink);
+}
+
+.sa-setup-guide-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sa-setup-guide-heading h2 {
+  margin: 0;
+  font-family: Sora, Inter, sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.sa-setup-guide-heading p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.sa-setup-guide-heading-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.sa-setup-guide-count {
+  display: inline-flex;
+  min-height: 26px;
+  align-items: center;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sa-setup-guide-dismiss {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sa-setup-guide-dismiss:hover {
+  border-color: var(--line);
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+
+.sa-setup-guide-progress {
+  height: 5px;
+  overflow: hidden;
+  margin: 13px 0 17px;
+  border-radius: 99px;
+  background: var(--surface-muted);
+}
+
+.sa-setup-guide-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mint);
+  transition: width 200ms ease;
+}
+
+.sa-setup-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+
+.sa-setup-guide-task {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px;
+  border: 1px solid transparent;
+  border-radius: 15px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.sa-setup-guide-task:hover {
+  border-color: var(--line-soft);
+  background: color-mix(in srgb, var(--mint-soft) 35%, var(--surface));
+}
+
+.sa-setup-guide-task:focus-visible,
+.sa-setup-guide-dismiss:focus-visible,
+.sa-setup-guide-error button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sa-setup-guide-number {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sa-setup-guide-task.is-done .sa-setup-guide-number {
+  border-radius: 13px;
+  background: var(--ink);
+  color: var(--mint);
+}
+
+.sa-setup-guide-task-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.sa-setup-guide-task-copy b {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+}
+
+.sa-setup-guide-task-copy small {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sa-setup-guide-status {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sa-setup-guide-status > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.sa-setup-guide-status.is-done {
+  background: var(--status-ok-bg);
+  color: var(--status-ok-fg);
+}
+
+.sa-setup-guide-status.is-unknown {
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+}
+
+.sa-setup-guide-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.sa-setup-guide-error button {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (max-width: 1100px) {
+  .sa-setup-guide-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 660px) {
+  /* Keep the shared floating accessibility button clear of the bottom checklist rows. */
+  .workspace-app:has(.sa-setup-guide) .a11y-launcher {
+    top: 13px;
+    bottom: auto;
+    left: calc(50% - 28px);
+  }
+
+  .sa-setup-guide {
+    padding: 18px 14px 14px;
+    border-radius: 20px;
+  }
+
+  .sa-setup-guide-heading {
+    gap: 8px;
+  }
+
+  .sa-setup-guide-heading h2 {
+    font-size: 16px;
+  }
+
+  .sa-setup-guide-heading p {
+    max-width: 34ch;
+    font-size: 11px;
+  }
+
+  .sa-setup-guide-heading-actions {
+    gap: 2px;
+  }
+
+  .sa-setup-guide-count {
+    min-height: 24px;
+    padding-inline: 8px;
+    font-size: 10px;
+  }
+
+  .sa-setup-guide-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+
+  .sa-setup-guide-task {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    gap: 9px;
+    padding: 9px 4px;
+  }
+
+  .sa-setup-guide-number {
+    width: 32px;
+    height: 32px;
+  }
+
+  .sa-setup-guide-task-copy b {
+    font-size: 11px;
+  }
+
+  .sa-setup-guide-task-copy small {
+    font-size: 10px;
+  }
+
+  .sa-setup-guide-status {
+    min-height: 22px;
+    padding-inline: 7px;
+    font-size: 9px;
+  }
+}
+
+@media (max-width: 360px) {
+  /* The theme switch remains available inside Accessibility on very narrow headers. */
+  .workspace-app:has(.sa-setup-guide) .workspace-header button[aria-label^="Switch to"] {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sa-setup-guide-progress span,
+  .sa-setup-guide-task {
+    transition: none;
+  }
+}

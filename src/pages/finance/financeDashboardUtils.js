@@ -5,7 +5,7 @@ export const financeStatuses = {
   waitingReceipt: ['AwaitingReconciliation'],
   toCheck: ['ReceiptSubmitted'],
   refunds: ['RefundDue'],
-  paid: ['Completed'],
+  paid: ['Paid', 'Reconciled', 'Closed', 'Completed'],
 }
 
 export function requesterName(row) {
@@ -43,7 +43,7 @@ export function financeStatusLabel(row) {
   if (status === 'AwaitingReconciliation') return 'Waiting for receipt'
   if (status === 'ReceiptSubmitted') return 'Check receipt'
   if (status === 'RefundDue') return 'Refund due'
-  if (status === 'Completed') return 'Paid'
+  if (financeStatuses.paid.includes(status)) return 'Paid'
   return String(status || 'Pending').replace(/([a-z])([A-Z])/g, '$1 $2')
 }
 

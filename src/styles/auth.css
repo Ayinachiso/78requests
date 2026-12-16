@@ -17,6 +17,7 @@ body { min-width: 320px; min-height: 100vh; margin: 0; }
 button, input { color: inherit; font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--purple); outline-offset: 3px; }
+.session-restore { display: grid; min-height: 100vh; place-items: center; padding: 24px; color: var(--muted); font-size: 15px; font-weight: 600; }
 
 .auth-shell { width: min(1600px, 100%); min-height: 100vh; margin: 0 auto; background: #f5f3ef; }
 .auth-shell-split { display: grid; grid-template-columns: 1.08fr .92fr; gap: clamp(24px, 5vw, 76px); padding: 16px clamp(20px, 4vw, 64px) 16px clamp(28px, 8vw, 128px); }

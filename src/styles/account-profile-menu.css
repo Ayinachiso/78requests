@@ -12,6 +12,16 @@
 .account-profile-actions { display: grid; padding-top: 8px; }
 .account-profile-actions button { min-height: 72px; padding: 0 22px; border: 0; border-radius: 14px; background: transparent; color: var(--ink); text-align: left; font: inherit; font-size: 19px; font-weight: 550; cursor: pointer; }
 .account-profile-actions button:hover { background: var(--surface-muted); }
+.account-profile-actions .account-availability-control { min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 6px 8px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-muted); font-size: 13px; }
+.account-availability-control>span { display: grid; gap: 4px; }
+.account-availability-control b { font-size: 13px; }
+.account-availability-control small { color: var(--muted); font-size: 11px; font-weight: 450; }
+.account-availability-control>i { position: relative; width: 42px; height: 24px; flex: 0 0 42px; border-radius: 999px; background: var(--line); transition: background .16s ease; }
+.account-availability-control>i::after { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 4px rgb(0 0 0 / 18%); content: ''; transition: transform .16s ease; }
+.account-availability-control>i.is-on { background: var(--teal); }
+.account-availability-control>i.is-on::after { transform: translateX(18px); }
+.account-profile-actions .account-availability-control:disabled { opacity: .6; cursor: wait; }
+.account-availability-error { margin: 0 12px 8px; color: var(--status-danger-fg); font-size: 11px; line-height: 1.4; }
 .account-dialog-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow-y: auto; padding: 18px; background: rgba(15,17,16,.48); backdrop-filter: blur(4px); }
 .account-dialog { width: min(480px, 100%); max-height: min(820px, calc(100dvh - 36px)); overflow-y: auto; padding: 26px; border: 1px solid var(--line); border-radius: 28px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 70px rgba(0,0,0,.27); }
 .account-dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 22px; }

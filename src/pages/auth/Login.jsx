@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { signIn } from '../../services/authApi.js'
 import { Brand } from '../../components/Brand.jsx'
 import PasswordEye from '../../components/PasswordEye.jsx'
+import FeedbackToast from '../../components/FeedbackToast.jsx'
 import authTeamOne from '../../assets/images/auth-team.jpg'
 import authTeamTwo from '../../assets/images/auth-team-2.jpg'
 
@@ -87,6 +88,7 @@ function Login({ onSetupRequired, onSignedIn, onForgotPassword, onTwoStepChallen
 
   return (
     <main className="auth-shell auth-shell-split">
+      <FeedbackToast message={error} type="error" onClose={() => setError('')} />
       <div className="auth-left">
         <Brand />
         <section className="signin-panel" aria-labelledby="signin-title">
@@ -103,7 +105,6 @@ function Login({ onSetupRequired, onSignedIn, onForgotPassword, onTwoStepChallen
             </div>
             <button className="password-forgot" type="button" onClick={handleForgotPassword} disabled={busy}>Forgot password?</button>
             <p className="reference-notice" role="status">{notice}</p>
-            <p className="reference-error" role="alert">{error}</p>
             <button className="reference-submit signin-submit" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Continue'}</button>
           </form>
           <p className="reference-help">{isEmployee ? 'No invitation yet? Ask your administrator.' : 'Accounts are created by your Super Admin. Contact them if you need access.'}</p>

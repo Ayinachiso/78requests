@@ -4,10 +4,15 @@ import { workflowApi } from '../../services/workflowApi.js'
 import { isApiConfigured } from '../../services/apiClient.js'
 import { apiItems } from '../../services/useApiResource.js'
 import { requestMoney, requestReference, requestStatus, requestTitle } from '../../services/requestPresentation.js'
+import FeedbackToast from '../../components/FeedbackToast.jsx'
 import '../../styles/request-lists.css'
 
 const states = ['Waiting for you', 'Approved', 'Rejected', 'More info requested', 'All']
 const statusQuery = { Rejected: 'Rejected', 'More info requested': 'MoreInfoRequested' }
+
+function isDelegatedApproval(item) {
+  return Boolean(item?.viaDelegation || item?.onBehalfOfId || item?.onBehalfOfName || item?.isDelegated || item?.delegated || item?.delegationId || item?.delegator || item?.delegatedBy || item?.standingInFor || item?.coveringApprover || item?.delegation?.id || item?.delegation?.fromUserId)
+}
 
 // A request can still be InReview after this approver has approved their step.
 // Use the decision history to build this user's Approved view instead of the
@@ -46,6 +51,7 @@ function ApprovalsPage({ onNavigate, onSelectRequest, role = 'approver', current
   const [loading, setLoading] = useState(isApiConfigured())
   const [error, setError] = useState('')
   const [summaryLoading, setSummaryLoading] = useState(isApiConfigured())
+  const [hasDelegatedApprovals, setHasDelegatedApprovals] = useState(false)
 
   // Keep the summary independent from the selected tab. After a decision this page
   // remounts and reloads these counts from the API, so the numbers match the queue.
@@ -78,10 +84,14 @@ function ApprovalsPage({ onNavigate, onSelectRequest, role = 'approver', current
     if (!isApiConfigured()) { setRows([]); setLoading(false); return undefined }
     let active = true
     setLoading(true)
-    const fetchRows = state === 'Waiting for you'
+    const fetchRows = ['Waiting for you', 'Assigned to you'].includes(state)
       ? workflowApi.pendingApprovals().then(async (result) => Promise.all(apiItems(result).map(async (step) => {
         try { return { ...(await workflowApi.request(step.requestId)), ...step } } catch { return step }
-      })))
+      }))).then((items) => {
+        const delegated = items.filter(isDelegatedApproval)
+        setHasDelegatedApprovals(delegated.length > 0)
+        return state === 'Assigned to you' ? delegated : items
+      })
       : state === 'Approved'
         ? requestsApprovedByUser(currentUser?.id)
       : workflowApi.requests({ page: 1, pageSize: 100, status: statusQuery[state] })
@@ -94,14 +104,17 @@ function ApprovalsPage({ onNavigate, onSelectRequest, role = 'approver', current
     return `${requestTitle(row)} ${requestReference(row)} ${row.requester || ''} ${row.category?.name || row.category || ''}`.toLowerCase().includes(search.toLowerCase())
   }), [rows, search])
   const open = (row) => { onSelectRequest?.({ ...row, id: row.requestId || row.id }); onNavigate(role, 'review-request') }
+  const visibleStates = hasDelegatedApprovals ? [...states.slice(0, -1), 'Assigned to you', 'All'] : states
+  const actingFor = Array.isArray(currentUser?.actingFor) ? currentUser.actingFor : []
   return <>
+    <FeedbackToast message={error} type="error" onClose={() => setError('')} />
+    <FeedbackToast message={loading || summaryLoading ? 'Loading approvals…' : ''} type="loading" duration={0} />
     <PageTitle title="Approvals" description="Requests that reach you in the approval chain." />
+    {actingFor.length > 0 && <Surface style={{ marginBottom: 14, padding: '12px 16px', background: 'var(--mint-soft)' }}><b style={{ font: '600 12px Inter,sans-serif' }}>You’re covering approvals for</b><span style={{ display: 'block', marginTop: 5, color: 'var(--muted)', font: '400 11px/1.5 Inter,sans-serif' }}>{actingFor.map((person) => [person.fullName || person.name || person.email, person.endsAt ? `until ${new Date(person.endsAt).toLocaleString()}` : ''].filter(Boolean).join(' ')).join(' · ')}</span></Surface>}
     <div className="workspace-grid-four" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 12, marginBottom: 18 }}><Metric label="Waiting for you" value={summaryLoading ? '—' : summary.waiting} icon="◷" /><Metric label="Requests visible" value={summaryLoading ? '—' : summary.visible} icon="▤" /><Metric label="Approved" value={summaryLoading ? '—' : summary.approved} icon="✓" /><Metric label="Returned or rejected" value={summaryLoading ? '—' : summary.returnedOrRejected} icon="×" /></div>
     <Surface style={{ padding: 12 }}>
-      <div className="approver-queue-toolbar"><SearchInput value={search} onChange={setSearch} placeholder="Search by person or item" /><div className="approver-state-tabs">{states.map((item) => <ChoiceChip key={item} active={state === item} onClick={() => setState(item)}>{item}</ChoiceChip>)}</div></div>
-      {error && <p role="alert" style={{ padding: 12, color: 'var(--error-text)', fontSize: 12 }}>{error}</p>}
-      <div style={{ display: 'grid', gap: 2, marginTop: 5 }}>{filtered.map((row) => <button key={row.stepId || row.id} type="button" className="dashboard-request-row" onClick={() => open(row)} style={{ width: '100%', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto 18px', alignItems: 'center', gap: 10, padding: '13px 10px', border: 0, borderRadius: 13, background: row.stepId ? 'var(--mint-soft)' : 'transparent', color: 'var(--ink)', textAlign: 'left', cursor: 'pointer' }}><span style={{ minWidth: 0 }}><b style={{ display: 'block', fontSize: 12, lineHeight: 1.4 }}>{requestTitle(row)}</b><span style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap', marginTop: 4, color: 'var(--muted)', fontSize: 10 }}>{requestReference(row)}{row.category?.name || row.category ? ` · ${row.category?.name || row.category}` : ''}{requestMoney(row) ? ` · ${requestMoney(row)}` : ''}</span></span><b style={{ fontSize: 10, whiteSpace: 'nowrap' }}>{row.position || requestStatus(row)}</b><span aria-hidden="true" style={{ color: 'var(--muted)' }}>→</span></button>)}
-        {loading && <div role="status" className="finance-empty-state">Loading approvals…</div>}
+      <div className="approver-queue-toolbar"><SearchInput value={search} onChange={setSearch} placeholder="Search by person or item" /><div className="approver-state-tabs">{visibleStates.map((item) => <ChoiceChip key={item} active={state === item} onClick={() => setState(item)}>{item}</ChoiceChip>)}</div></div>
+      <div style={{ display: 'grid', gap: 2, marginTop: 5 }}>{filtered.map((row) => <button key={row.stepId || row.id} type="button" className="dashboard-request-row" onClick={() => open(row)} style={{ width: '100%', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto 18px', alignItems: 'center', gap: 10, padding: '13px 10px', border: 0, borderRadius: 13, background: row.stepId ? 'var(--mint-soft)' : 'transparent', color: 'var(--ink)', textAlign: 'left', cursor: 'pointer' }}><span style={{ minWidth: 0 }}><b style={{ display: 'block', fontSize: 12, lineHeight: 1.4 }}>{requestTitle(row)}</b><span style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap', marginTop: 4, color: 'var(--muted)', fontSize: 10 }}>{requestReference(row)}{row.category?.name || row.category ? ` · ${row.category?.name || row.category}` : ''}{requestMoney(row) ? ` · ${requestMoney(row)}` : ''}</span>{isDelegatedApproval(row) && <small style={{ display: 'block', marginTop: 5, color: 'var(--ink)', font: '600 10px Inter,sans-serif' }}>Acting for {row.onBehalfOfName || row.delegator?.fullName || row.standingInFor || 'an approver'}{row.delegationEndsAt ? ` · until ${new Date(row.delegationEndsAt).toLocaleString()}` : ''}</small>}</span><b style={{ fontSize: 10, whiteSpace: 'nowrap' }}>{row.role || requestStatus(row)}</b><span aria-hidden="true" style={{ color: 'var(--muted)' }}>→</span></button>)}
         {!loading && !filtered.length && <div className="finance-empty-state">{error ? 'Approval data could not be loaded.' : 'No requests in this view yet.'}</div>}
       </div>
     </Surface>

@@ -8,6 +8,8 @@ import { dashboardStyles as styles } from "../../styles/dashboardStyles.js";
 import { managementApi } from "../../services/managementApi.js";
 import { auditApi } from "../../services/auditApi.js";
 import { isApiConfigured } from "../../services/apiClient.js";
+import SetupGuide from "./SetupGuide.jsx";
+import FeedbackToast from "../../components/FeedbackToast.jsx";
 import "../../styles/overview.css";
 import "../../styles/audit-tags.css";
 
@@ -209,21 +211,7 @@ function OverviewPage({ onNavigate, onInvite, currentUser, refreshKey = 0 }) {
           </button>
         </section>
       )}
-      {error && (
-        <p
-          role="alert"
-          style={{
-            margin: "0 0 12px",
-            padding: 11,
-            borderRadius: 12,
-            background: "var(--error-bg)",
-            color: "var(--error-text)",
-            fontSize: 12,
-          }}
-        >
-          {error}
-        </p>
-      )}
+      <FeedbackToast message={error} type="error" onClose={() => setError("")} />
       <div
         className="workspace-grid-four"
         style={{ ...styles.gridFour, marginBottom: 18 }}
@@ -256,6 +244,13 @@ function OverviewPage({ onNavigate, onInvite, currentUser, refreshKey = 0 }) {
           tint="var(--status-warn-bg)"
         />
       </div>
+      <SetupGuide
+        key={currentUser?.id || currentUser?.email || "super-admin"}
+        currentUser={currentUser}
+        onNavigate={onNavigate}
+        onInvite={onInvite}
+        refreshKey={refreshKey}
+      />
       <div style={{ display: "grid", gap: 16 }}>
         <Panel className="attention-panel">
           <div className="overview-attention-heading">
@@ -268,14 +263,6 @@ function OverviewPage({ onNavigate, onInvite, currentUser, refreshKey = 0 }) {
             >
               Attention needed
             </h2>
-            <button
-              type="button"
-              className="overview-attention-invite"
-              onClick={onInvite}
-              style={styles.button}
-            >
-              Invite team member
-            </button>
           </div>
           {people
             .filter((person) =>

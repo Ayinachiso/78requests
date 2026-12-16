@@ -1,0 +1,18 @@
+.request-attachment-preview-backdrop { position: fixed; z-index: 2200; inset: 0; display: grid; place-items: center; padding: 22px; background: rgb(16 24 22 / 58%); backdrop-filter: blur(4px); }
+.request-attachment-preview { width: min(1100px, 100%); height: min(850px, 92vh); display: grid; grid-template-rows: auto minmax(0,1fr); overflow: hidden; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); color: var(--ink); box-shadow: 0 28px 90px rgb(0 0 0 / 24%); }
+.request-attachment-preview-header { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.request-attachment-preview-header h2 { margin: 0; font: 700 16px/1.35 Sora,Inter,sans-serif; overflow-wrap: anywhere; }
+.request-attachment-preview-header p { margin: 4px 0 0; color: var(--muted); font: 400 12px/1.4 Inter,sans-serif; }
+.request-attachment-preview-actions { display: flex; align-items: center; gap: 9px; flex: 0 0 auto; }
+.request-attachment-preview-actions button, .request-attachment-preview-unavailable button { min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: 650 12px Inter,sans-serif; cursor: pointer; }
+.request-attachment-preview-actions .request-attachment-preview-close { width: 40px; padding: 0; font-size: 24px; line-height: 1; }
+.request-attachment-preview-body { min-height: 0; display: grid; place-items: center; overflow: auto; padding: 18px; background: color-mix(in srgb,var(--surface-muted) 55%,var(--surface)); }
+.request-attachment-preview-body > img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; box-shadow: 0 8px 30px rgb(0 0 0 / 12%); }
+.request-attachment-preview-body > iframe { width: 100%; height: 100%; min-height: 420px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+.request-attachment-preview-unavailable { width: min(430px,100%); display: grid; justify-items: center; gap: 10px; padding: 28px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); text-align: center; }
+.request-attachment-preview-unavailable > span { color: var(--teal,#163b36); font-size: 34px; }
+.request-attachment-preview-unavailable h3, .request-attachment-preview-unavailable p { margin: 0; }
+.request-attachment-preview-unavailable h3 { font: 700 16px Sora,Inter,sans-serif; }
+.request-attachment-preview-unavailable p { color: var(--muted); font: 400 13px/1.55 Inter,sans-serif; }
+.request-attachment-preview button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+@media (max-width: 620px) { .request-attachment-preview-backdrop { padding: 8px; } .request-attachment-preview { height: 96dvh; border-radius: 18px; } .request-attachment-preview-header { align-items: flex-start; padding: 13px; } .request-attachment-preview-header h2 { font-size: 13px; } .request-attachment-preview-actions { gap: 6px; } .request-attachment-preview-actions button { min-height: 36px; padding: 0 11px; font-size: 11px; } .request-attachment-preview-actions .request-attachment-preview-close { width: 36px; padding: 0; font-size: 22px; } .request-attachment-preview-body { padding: 9px; } }

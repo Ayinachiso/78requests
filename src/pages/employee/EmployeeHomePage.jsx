@@ -10,9 +10,9 @@ import '../../styles/employee-dashboard.css'
 const pageSize = 100
 const statusGroups = [
   { label: 'Submitted', icon: 'requests', statuses: ['submitted'] },
-  { label: 'Pending', icon: 'clock', statuses: ['inreview', 'awaitingpurchaseorder'] },
+  { label: 'Pending', icon: 'clock', statuses: ['inreview'] },
   { label: 'Returned', icon: 'bell', statuses: ['moreinforequested', 'returned'] },
-  { label: 'Approved', icon: 'check', statuses: ['approved', 'awaitingpayment', 'awaitingreconciliation', 'receiptsubmitted', 'refunddue', 'awaitingdelivery'] },
+  { label: 'Approved', icon: 'check', statuses: ['approved', 'awaitingpayment', 'awaitingreconciliation', 'receiptsubmitted', 'refunddue', 'reconciled', 'closed'] },
   { label: 'Rejected', icon: 'close', statuses: ['rejected'] },
   { label: 'Completed', icon: 'check', statuses: ['completed'] },
 ]
@@ -33,20 +33,21 @@ function greeting() {
   return 'Good evening'
 }
 
-async function loadRequests() {
-  const firstPage = await workflowApi.requests({ page: 1, pageSize })
+async function loadRequests(requesterId) {
+  const firstPage = await workflowApi.requests({ requesterId, page: 1, pageSize })
   const firstItems = apiItems(firstPage)
   const count = Number(firstPage?.totalCount ?? firstItems.length)
   const pages = Math.ceil(count / pageSize)
   if (pages <= 1) return { items: firstItems, totalCount: count }
 
   const laterPages = await Promise.all(Array.from({ length: pages - 1 }, (_, index) =>
-    workflowApi.requests({ page: index + 2, pageSize }),
+    workflowApi.requests({ requesterId, page: index + 2, pageSize }),
   ))
   return { items: [...firstItems, ...laterPages.flatMap(apiItems)], totalCount: count }
 }
 
-function EmployeeHomePage({ onNavigate, onSelectRequest, currentUser }) {
+function EmployeeHomePage({ onNavigate, onSelectRequest, currentUser, refreshKey = 0 }) {
+  const canViewOwnRequests = Boolean(currentUser?.permissions?.includes('view_own_requests'))
   const [showInstall, setShowInstall] = useState(() => {
     try { return localStorage.getItem('78requests-install-dismissed-employee') !== 'true' }
     catch { return true }
@@ -57,11 +58,11 @@ function EmployeeHomePage({ onNavigate, onSelectRequest, currentUser }) {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!isApiConfigured()) { setRows([]); setTotalCount(0); setError(''); setLoading(false); return undefined }
+    if (!isApiConfigured() || !canViewOwnRequests) { setRows([]); setTotalCount(0); setError(''); setLoading(false); return undefined }
     let active = true
     setLoading(true)
     setError('')
-    loadRequests()
+    loadRequests(currentUser?.id)
       .then(({ items, totalCount: count }) => {
         if (active) { setRows(items); setTotalCount(count); setError('') }
       })
@@ -70,7 +71,7 @@ function EmployeeHomePage({ onNavigate, onSelectRequest, currentUser }) {
       })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [currentUser?.id])
+  }, [canViewOwnRequests, currentUser?.id, refreshKey])
 
   const dismissInstall = () => {
     setShowInstall(false)
@@ -79,13 +80,15 @@ function EmployeeHomePage({ onNavigate, onSelectRequest, currentUser }) {
   }
   const name = currentUser?.fullName || currentUser?.name || currentUser?.email || ''
   const firstName = name.trim().split(/\s+/)[0]
-  const attention = rows.filter((row) => ['moreinforequested', 'returned', 'awaitingreconciliation', 'awaitingdelivery'].includes(cleanStatus(row.status))).length
+  const attention = rows.filter((row) => ['moreinforequested', 'returned', 'awaitingreconciliation'].includes(cleanStatus(row.status))).length
   const metrics = useMemo(() => statusGroups.map(({ label, icon, statuses }) => ({
     label,
     icon,
     count: rows.filter((row) => statuses.includes(cleanStatus(row.status))).length,
   })), [rows])
-  const description = attention
+  const description = !canViewOwnRequests
+    ? 'Your workspace is ready. Use the access available to you to get started.'
+    : attention
     ? `${attention} request${attention === 1 ? '' : 's'} need something from you. The rest are moving.`
     : totalCount
       ? 'Your requests are moving through the organisation.'
@@ -94,7 +97,7 @@ function EmployeeHomePage({ onNavigate, onSelectRequest, currentUser }) {
 
   return <div className="employee-dashboard">
     <PageTitle
-      eyebrow={[displayValue(currentUser?.department), displayValue(currentUser?.position || currentUser?.jobTitle)].filter(Boolean).join(' · ')}
+      eyebrow={[displayValue(currentUser?.department), displayValue(currentUser?.role)].filter(Boolean).join(' · ')}
       title={firstName ? `${greeting()}, ${firstName}` : 'Home'}
       description={description}
       style={{ display: 'block', marginBottom: 20, padding: 'clamp(26px, 3.2vw, 46px)', borderRadius: 30, background: 'var(--surface)', boxShadow: '0 14px 34px rgba(28,38,35,.075)' }}
@@ -106,15 +109,15 @@ function EmployeeHomePage({ onNavigate, onSelectRequest, currentUser }) {
       <Button variant="secondary" onClick={dismissInstall}>Got it</Button>
     </Surface>}
 
-    <div className="employee-status-grid" aria-label="Request status summary">
+    {canViewOwnRequests && <div className="employee-status-grid" aria-label="Request status summary">
       {metrics.map(({ label, icon, count }) => <div className="employee-status-card" key={label}>
         <span className="employee-status-icon"><Icon name={icon} size={22} /></span>
         <span className="employee-status-label">{label}</span>
         <strong>{count}</strong>
       </div>)}
-    </div>
+    </div>}
 
-    <section className="employee-recent-panel" aria-labelledby="employee-recent-heading">
+    {canViewOwnRequests && <section className="employee-recent-panel" aria-labelledby="employee-recent-heading">
       <header className="employee-recent-heading">
         <h2 id="employee-recent-heading">Recent requests</h2>
         <Button variant="secondary" onClick={() => onNavigate('employee', 'requests')}>See all</Button>
@@ -131,9 +134,10 @@ function EmployeeHomePage({ onNavigate, onSelectRequest, currentUser }) {
         showSearch={false}
         showFooter={false}
         rowTypeLabel="Procurement"
+        showMakeRequest={Boolean(currentUser?.permissions?.includes('submit_request'))}
         className="employee-recent-list"
       />
-    </section>
+    </section>}
   </div>
 }
 

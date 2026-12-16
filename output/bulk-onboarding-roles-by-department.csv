@@ -1,0 +1,20 @@
+Full name,Email,Department,Reports to,Role
+Engineering Employee,employee.engineering@bank78.co,Engineering,,Employee
+Engineering Team Lead,team.lead.engineering@bank78.co,Engineering,employee.engineering@bank78.co,Team Lead
+Engineering Head of Department,head.of.department.engineering@bank78.co,Engineering,team.lead.engineering@bank78.co,Head of Department
+Engineering CTO,cto.engineering@bank78.co,Engineering,head.of.department.engineering@bank78.co,CTO
+Branding and Communication Employee,employee.branding.and.communication@bank78.co,Branding and Communication,,Employee
+Branding and Communication Team Lead,team.lead.branding.and.communication@bank78.co,Branding and Communication,employee.branding.and.communication@bank78.co,Team Lead
+Branding and Communication Head of Department,head.of.department.branding.and.communication@bank78.co,Branding and Communication,team.lead.branding.and.communication@bank78.co,Head of Department
+Sales Employee,employee.sales@bank78.co,Sales,,Employee
+Sales Team Lead,team.lead.sales@bank78.co,Sales,employee.sales@bank78.co,Team Lead
+Sales Head of Department,head.of.department.sales@bank78.co,Sales,team.lead.sales@bank78.co,Head of Department
+Operations Employee,employee.operations@bank78.co,Operations,,Employee
+Operations Team Lead,team.lead.operations@bank78.co,Operations,employee.operations@bank78.co,Team Lead
+Operations Head of Department,head.of.department.operations@bank78.co,Operations,team.lead.operations@bank78.co,Head of Department
+People Operations Employee,employee.people.operations@bank78.co,People Operations,,Employee
+People Operations Team Lead,team.lead.people.operations@bank78.co,People Operations,employee.people.operations@bank78.co,Team Lead
+People Operations Head of Department,head.of.department.people.operations@bank78.co,People Operations,team.lead.people.operations@bank78.co,Head of Department
+Finance Employee,employee.finance@bank78.co,Finance,,Employee
+Finance Team Lead,team.lead.finance@bank78.co,Finance,employee.finance@bank78.co,Team Lead
+Finance Head of Department,head.of.department.finance@bank78.co,Finance,team.lead.finance@bank78.co,Head of Department

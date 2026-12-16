@@ -1,4 +1,5 @@
 import { createDeviceProof } from './deviceProof.js'
+import { getSessionTabId } from './sessionTab.js'
 
 // A hosted build can be pointed at a temporary API origin with the apiBaseUrl query parameter.
 const apiOverride = typeof window !== 'undefined'
@@ -24,10 +25,80 @@ let accessToken = null
 let accessTokenExpiresAt = 0
 let refreshInFlight = null
 let canRefresh = false
+let sessionGeneration = 0
+let activeRefreshTimer = null
+let activityMonitorCount = 0
+let activityHandler = null
+let visibilityHandler = null
+let lastActivityAt = 0
+
+const refreshEarlyByMs = 60_000
+const activeWindowMs = 5 * 60_000
+const activityEvents = ['pointerdown', 'pointermove', 'keydown', 'touchstart']
+
+function clearActiveRefreshTimer() {
+  if (activeRefreshTimer !== null) {
+    clearTimeout(activeRefreshTimer)
+    activeRefreshTimer = null
+  }
+}
+
+function scheduleActiveRefresh() {
+  clearActiveRefreshTimer()
+  if (!activityMonitorCount || !canRefresh || !accessToken || !accessTokenExpiresAt) return
+
+  const delay = Math.max(0, accessTokenExpiresAt - Date.now() - refreshEarlyByMs)
+  activeRefreshTimer = setTimeout(() => {
+    activeRefreshTimer = null
+    if (Date.now() - lastActivityAt <= activeWindowMs) void refreshSession()
+  }, delay)
+}
+
+function recordActivity() {
+  lastActivityAt = Date.now()
+  if (canRefresh && accessToken && accessTokenExpiresAt - Date.now() <= refreshEarlyByMs) {
+    void refreshSession()
+  }
+}
+
+function notifyUnauthorized() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('78requests:unauthorized'))
+}
+
+function refreshSession(force = false) {
+  if (!force && !canRefresh) return Promise.resolve(false)
+  if (refreshInFlight) return refreshInFlight
+
+  const generation = sessionGeneration
+  refreshInFlight = (async () => {
+    const url = `${CONFIGURED_API_BASE_URL || window.location.origin}/api/auth/refresh`
+    const proof = await createDeviceProof('POST', url)
+    const response = await apiRequest('/api/auth/refresh', {
+      method: 'POST',
+      auth: false,
+      credentials: 'include',
+      headers: { DPoP: proof },
+    })
+    if (generation !== sessionGeneration || !response?.accessToken) return false
+    setAuthTokens({ access: response.accessToken, refreshAvailable: response.canRefresh ?? true })
+    return response
+  })().catch((error) => {
+    if (error?.status === 401) {
+      const hadSession = Boolean(accessToken)
+      clearAccessToken()
+      if (hadSession) notifyUnauthorized()
+    }
+    return false
+  }).finally(() => { refreshInFlight = null })
+
+  return refreshInFlight
+}
 
 export function setAccessToken(token) {
+  sessionGeneration += 1
   accessToken = token || null
-  if (!token) accessTokenExpiresAt = 0
+  accessTokenExpiresAt = tokenExpiry(accessToken || '')
+  scheduleActiveRefresh()
 }
 
 function tokenExpiry(token) {
@@ -35,16 +106,19 @@ function tokenExpiry(token) {
 }
 
 export function setAuthTokens({ access, expiresAtUtc, refreshExpiresAtUtc, refreshAvailable } = {}) {
+  sessionGeneration += 1
   accessToken = access || null
   accessTokenExpiresAt = expiresAtUtc ? Date.parse(expiresAtUtc) : tokenExpiry(accessToken || '')
   canRefresh = refreshAvailable ?? (refreshExpiresAtUtc ? Date.parse(refreshExpiresAtUtc) > Date.now() : false)
+  scheduleActiveRefresh()
 }
 
 export function clearAccessToken() {
+  sessionGeneration += 1
   accessToken = null
   accessTokenExpiresAt = 0
   canRefresh = false
-  refreshInFlight = null
+  clearActiveRefreshTimer()
 }
 
 export function getAccessToken() {
@@ -53,6 +127,43 @@ export function getAccessToken() {
 
 export function isApiConfigured() {
   return Boolean(API_BASE_URL) || import.meta.env.DEV
+}
+
+/** Restore from the HttpOnly refresh cookie after a reload. The access token stays in memory. */
+export function restoreSession() {
+  if (accessToken) return Promise.resolve({ accessToken })
+  return refreshSession(true)
+}
+
+/** Refresh shortly before expiry while the person is interacting with the app. */
+export function startActiveSessionRefresh() {
+  if (typeof window === 'undefined') return () => {}
+
+  activityMonitorCount += 1
+  if (activityMonitorCount === 1) {
+    lastActivityAt = Date.now()
+    activityHandler = () => recordActivity()
+    visibilityHandler = () => {
+      if (document.visibilityState === 'visible') recordActivity()
+    }
+    for (const eventName of activityEvents) window.addEventListener(eventName, activityHandler, { passive: true })
+    document.addEventListener('visibilitychange', visibilityHandler)
+  }
+  scheduleActiveRefresh()
+
+  let stopped = false
+  return () => {
+    if (stopped) return
+    stopped = true
+    activityMonitorCount = Math.max(0, activityMonitorCount - 1)
+    if (!activityMonitorCount) {
+      for (const eventName of activityEvents) window.removeEventListener(eventName, activityHandler)
+      document.removeEventListener('visibilitychange', visibilityHandler)
+      activityHandler = null
+      visibilityHandler = null
+      clearActiveRefreshTimer()
+    }
+  }
 }
 
 function fallbackForStatus(status) {
@@ -101,6 +212,7 @@ export async function apiRequest(path, options = {}) {
   const { auth = true, responseType = 'json', ...requestOptions } = options
   const send = async (token) => {
     const headers = new Headers(requestOptions.headers)
+    if (requestOptions.credentials === 'include') headers.set('X-Session-Tab', getSessionTabId())
     if (auth && token) headers.set('Authorization', `Bearer ${token}`)
     const body = options.body
     const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
@@ -121,27 +233,11 @@ export async function apiRequest(path, options = {}) {
     }
   }
 
-  const refresh = async () => {
-    // The refresh credential is an HttpOnly cookie, so it is intentionally
-    // never available to JavaScript. `canRefresh` tracks whether the current
-    // login session is allowed to use that cookie.
-    if (!canRefresh) return false
-    if (!refreshInFlight) {
-      refreshInFlight = (async () => {
-        const url = `${CONFIGURED_API_BASE_URL || window.location.origin}/api/auth/refresh`
-        const proof = await createDeviceProof('POST', url)
-        const response = await apiRequest('/api/auth/refresh', { method: 'POST', auth: false, credentials: 'include', headers: { DPoP: proof } })
-        if (!response?.accessToken) throw new Error('Your session could not be renewed. Sign in again to continue.')
-        setAuthTokens({ access: response.accessToken, refreshAvailable: response.canRefresh ?? true })
-        return true
-      })().catch(() => false).finally(() => { refreshInFlight = null })
-    }
-    return refreshInFlight
+  if (auth && canRefresh && accessToken && accessTokenExpiresAt && accessTokenExpiresAt - Date.now() < refreshEarlyByMs) {
+    await refreshSession()
   }
-
-  if (auth && accessToken && accessTokenExpiresAt && accessTokenExpiresAt - Date.now() < 30_000) await refresh()
   let response = await send(accessToken)
-  if (response.status === 401 && auth && canRefresh && await refresh()) response = await send(accessToken)
+  if (response.status === 401 && auth && canRefresh && await refreshSession()) response = await send(accessToken)
   if (response.status === 204) return null
   if (responseType === 'blob' && response.ok) return response.blob()
 
@@ -164,7 +260,7 @@ export async function apiRequest(path, options = {}) {
       : undefined
     if (response.status === 401 && auth) {
       clearAccessToken()
-      if (typeof window !== 'undefined') window.dispatchEvent(new Event('78requests:unauthorized'))
+      notifyUnauthorized()
     }
     const message = typeof payload === 'object' && payload !== null
       ? payload.message || payload.detail || validationError || payload.title

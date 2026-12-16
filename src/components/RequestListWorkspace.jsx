@@ -2,22 +2,23 @@ import { useMemo, useState } from 'react'
 import { PageTitle, SearchInput } from './ProcurementUI.jsx'
 import StatusBadge from './StatusBadge.jsx'
 import Icon from './Icon.jsx'
-import { requestMoney, requestReference, requestTitle } from '../services/requestPresentation.js'
+import FeedbackToast from './FeedbackToast.jsx'
+import { dateTime, requestMoney, requestReference, requestTitle } from '../services/requestPresentation.js'
 import '../styles/request-lists.css'
 
 const statusOptions = [
   ['Draft', 'Draft'], ['Submitted', 'Submitted'], ['InReview', 'In review'],
-  ['MoreInfoRequested', 'Returned'], ['AwaitingPurchaseOrder', 'Awaiting purchase order'],
+  ['MoreInfoRequested', 'Returned'],
   ['Approved', 'Approved'], ['AwaitingPayment', 'Awaiting payment'],
   ['AwaitingReconciliation', 'Awaiting reconciliation'], ['ReceiptSubmitted', 'Receipt submitted'],
-  ['RefundDue', 'Refund due'], ['AwaitingDelivery', 'Awaiting delivery'],
+  ['RefundDue', 'Refund due'], ['Reconciled', 'Reconciled'], ['Closed', 'Closed'],
   ['Completed', 'Completed'], ['Rejected', 'Rejected'], ['Cancelled', 'Cancelled'],
 ]
 
 const metricStatuses = {
-  Pending: ['Draft', 'Submitted', 'InReview', 'AwaitingPurchaseOrder'],
-  'Needs you': ['MoreInfoRequested', 'AwaitingReconciliation', 'AwaitingDelivery'],
-  Approved: ['Approved', 'AwaitingPayment', 'AwaitingReconciliation', 'ReceiptSubmitted', 'RefundDue', 'AwaitingDelivery', 'Completed'],
+  Pending: ['Draft', 'Submitted', 'InReview'],
+  'Needs you': ['MoreInfoRequested', 'AwaitingReconciliation'],
+  Approved: ['Approved', 'AwaitingPayment', 'AwaitingReconciliation', 'ReceiptSubmitted', 'RefundDue', 'Reconciled', 'Closed', 'Completed'],
 }
 
 function cleanStatus(status) {
@@ -46,13 +47,13 @@ function statusPresentation(request) {
     inreview: ['Pending', request?.currentApprover?.fullName || request?.currentApproverName ? `With ${request.currentApprover?.fullName || request.currentApproverName}` : 'In review'],
     moreinforequested: ['Returned', 'Needs your reply'],
     returned: ['Returned', 'Needs your reply'],
-    awaitingpurchaseorder: ['Pending', 'With Procurement'],
     approved: ['Approved', 'Approved'],
     awaitingpayment: ['Approved', 'With Finance'],
     awaitingreconciliation: ['Paid', 'Add your receipt'],
     receiptsubmitted: ['Paid', 'With Finance'],
     refunddue: ['Refund due', 'Refund due'],
-    awaitingdelivery: ['Paid', 'Confirm delivery'],
+    reconciled: ['Paid', 'Reconciled'],
+    closed: ['Paid', 'Closed'],
     completed: ['Completed', 'Completed'],
     rejected: ['Rejected', 'Rejected'],
     cancelled: ['Cancelled', 'Cancelled'],
@@ -115,6 +116,8 @@ function RequestListWorkspace({
   ]
 
   return <div className={`request-list-page request-workspace ${className}`.trim()}>
+    <FeedbackToast message={error} type="error" onClose={() => {}} />
+    <FeedbackToast message={loading ? 'Loading requests…' : ''} type="loading" onClose={() => {}} />
     {showPageTitle && <PageTitle title={title} description={description} />}
     {showSummary && <div className="request-metrics request-summary-grid" aria-label="Request summary">
       {metrics.map(([label, icon]) => <button key={label} type="button" className={`request-summary-card${metric === label ? ' is-selected' : ''}`} onClick={() => setMetric(label)} aria-pressed={metric === label}>
@@ -129,8 +132,7 @@ function RequestListWorkspace({
         {(requests.length > 0 || totalCount > 0) && <RequestFilter selected={selectedStatuses} onToggle={toggleStatus} onClear={clearFilters} />}
         {showMakeRequest && <button type="button" className="request-make-button" onClick={onMakeRequest}><Icon name="plus" size={19} />Make a request</button>}
       </div>
-      {error && <p role="alert" className="request-list-error">{error}</p>}
-      {loading ? <div role="status" className="request-list-empty">Loading requests…</div> : visible.length ? <div className="request-list-rows">
+      {loading ? null : visible.length ? <div className="request-list-rows">
         {visible.map((request) => {
           const [badge, context] = statusPresentation(request)
           const department = departmentName(request)
@@ -143,9 +145,10 @@ function RequestListWorkspace({
                 {requestReference(request) && <span>{requestReference(request)}</span>}
                 {categoryName(request) && <span>{categoryName(request)}</span>}
                 {requestMoney(request) && requestMoney(request) !== '-' && <span>{requestMoney(request)}</span>}
+                {(request.createdAt || request.submittedAt || request.requestedAt) && <span>{dateTime(request.createdAt || request.submittedAt || request.requestedAt)}</span>}
               </small>
             </span>
-            <span className="request-row-status"><StatusBadge>{badge}</StatusBadge>{context && <small className={['Needs your reply', 'Add your receipt', 'Confirm delivery'].includes(context) ? 'request-action-needed' : undefined}>{context}</small>}</span>
+            <span className="request-row-status"><StatusBadge>{badge}</StatusBadge>{context && <small className={['Needs your reply', 'Add your receipt'].includes(context) ? 'request-action-needed' : undefined}>{context}</small>}</span>
             <span aria-hidden="true" className="request-row-arrow"><Icon name="arrow" size={18} /></span>
           </button>
         })}

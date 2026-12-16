@@ -2,11 +2,11 @@ import { useState } from 'react'
 import PageHeader from '../../components/PageHeader.jsx'
 import Panel from '../../components/Panel.jsx'
 import { dashboardStyles as styles } from '../../styles/dashboardStyles.js'
+import FeedbackToast from '../../components/FeedbackToast.jsx'
 
 const SECTIONS = [
   { id: 'access', title: 'Access and invitations', description: 'Handover, invitation links' },
   { id: 'passkeys', title: 'Passkeys', description: 'Actions that need one' },
-  { id: 'review', title: 'Changes to review', description: 'Requests from Admins' },
   { id: 'rules', title: 'Rules and defaults', description: 'Passwords, display, reminders' },
 ]
 
@@ -67,10 +67,6 @@ function actionDescription(setting) {
   return description
 }
 
-function isApprovalAction(setting) {
-  return /approv|reject|return|send.?back/i.test(`${setting.key || ''} ${setting.description || ''}`)
-}
-
 function SettingEditor({ setting, reasonByKey, busyKey, onSettingValue, onSettingReason, onSaveSetting, onCancelSetting }) {
   const currentValue = reasonByKey[setting.key]?.value ?? setting.value
   const hasDraft = !valuesMatch(setting, currentValue, setting.value)
@@ -98,6 +94,26 @@ function PasskeyPolicyCard({ title, audience, settings, ...editorProps }) {
   </section>
 }
 
+function ApprovalPasskeyCard({ roles, roleEdits, savingRole, onRoleValue, onCancelRole, onSaveRole }) {
+  return <section className="sa-policy-card">
+    <header className="sa-policy-card-heading"><h3>Approvals</h3><span>Approvers</span></header>
+    {roles.length ? <div className="sa-approval-role-list">{roles.map((role) => {
+      const id = String(role.roleId)
+      const edit = roleEdits[id] || role
+      const fixed = /super\s*admin/i.test(role.role || '')
+      const dirty = Boolean(roleEdits[id])
+      return <article className="sa-approval-role" key={id}>
+        <div className="sa-approval-role-heading"><div><b>{role.role}</b><small>{role.departmentName || 'Department approval stage'}</small></div>{fixed && <span>Always on</span>}</div>
+        {fixed ? <div className="sa-approval-role-fixed">Passkey always required</div> : <div className="sa-approval-role-options">
+          <label><span>Require passkey</span><button type="button" role="switch" aria-checked={Boolean(edit.requiresPasskey)} aria-label={`Require passkey for ${role.role}`} className={`sa-switch${edit.requiresPasskey ? ' is-on' : ''}`} onClick={() => onRoleValue(id, 'requiresPasskey', !edit.requiresPasskey)}><span /></button></label>
+          <label><span>Allow skip if unavailable</span><button type="button" role="switch" aria-checked={Boolean(edit.canBeBypassed)} aria-label={`Allow ${role.role} approval to be skipped when unavailable`} className={`sa-switch${edit.canBeBypassed ? ' is-on' : ''}`} onClick={() => onRoleValue(id, 'canBeBypassed', !edit.canBeBypassed)}><span /></button></label>
+        </div>}
+        {dirty && <div className="sa-approval-role-actions"><button type="button" disabled={savingRole === id} onClick={() => onCancelRole(id)} style={styles.secondaryButton}>Cancel</button><button type="button" disabled={savingRole === id} onClick={() => onSaveRole(role)} style={styles.button}>{savingRole === id ? 'Saving…' : 'Save'}</button></div>}
+      </article>
+    })}</div> : <p className="settings-empty">Approval stages will appear here when roles are assigned to a department ladder.</p>}
+  </section>
+}
+
 function EditableRule({ setting, props }) {
   const { reasonByKey, busyKey, onSettingValue, onSettingReason, onSaveSetting, onCancelSetting } = props
   const [isEditing, setIsEditing] = useState(false)
@@ -119,20 +135,23 @@ function EditableRule({ setting, props }) {
 
 function SuperAdminSettingsWorkspace(props) {
   const {
-    settings, invitation, reasonByKey, loading, error, notice, handover, activePeople,
+    settings, invitation, reasonByKey, loading, error, notice, onDismissError, onDismissNotice, handover, activePeople,
     handoverTarget, handoverReason, passkeys, passkeyPassword, passkeyName,
-    pendingChanges, busyKey, onSetInvitation, onSetHandoverTarget, onSetHandoverReason,
+    pendingChanges, approvalRoles, approvalRoleEdits, savingApprovalRole, busyKey, onSetInvitation, onSetHandoverTarget, onSetHandoverReason,
     onSetPasskeyPassword, onSetPasskeyName, onSettingValue, onSettingReason,
     onSaveSetting, onSaveInvitation, onStartHandover, onDecideHandover,
     onRegisterPasskey, onRemovePasskey, onDecidePendingChange, onCancelSetting,
+    onApprovalRoleValue, onCancelApprovalRole, onSaveApprovalRole,
   } = props
   const [activeSection, setActiveSection] = useState('access')
-  const passkeySettings = settings.filter((setting) => /passkey/i.test(`${setting.group || ''} ${setting.key || ''}`))
+  const settingList = Array.isArray(settings) ? settings : []
+  const passkeySettings = settingList.filter((setting) => /passkey/i.test(`${setting.group || ''} ${setting.key || ''}`))
   const policyGroups = [
-    { title: 'Payments', audience: 'Finance', settings: passkeySettings.filter((setting) => !isApprovalAction(setting)) },
-    { title: 'Approvals', audience: 'Approvers', settings: passkeySettings.filter(isApprovalAction) },
+    { title: 'Payments', audience: 'Finance', settings: passkeySettings.filter((setting) => /ForPayments|ForReconciliation|ForRefundConfirmation/i.test(setting.key || '')) },
+    { title: 'People and access', audience: 'Admins', settings: passkeySettings.filter((setting) => /SuperAdmin\.(RoleAccess|AdminAccounts)/i.test(setting.key || '')) },
+    { title: 'Workspace', audience: 'Super Admin', settings: passkeySettings.filter((setting) => /SuperAdmin\.(SecuritySettings|Handover|PendingChanges)/i.test(setting.key || '')) },
   ]
-  const ruleGroups = settings.filter((setting) => !passkeySettings.includes(setting)).reduce((groups, setting) => {
+  const ruleGroups = settingList.filter((setting) => !passkeySettings.includes(setting)).reduce((groups, setting) => {
     const name = setting.group || 'Other'
     groups[name] ||= []
     groups[name].push(setting)
@@ -142,8 +161,8 @@ function SuperAdminSettingsWorkspace(props) {
 
   return <div className="settings-page settings-superadmin">
     <PageHeader title="Settings" description="Manage invitations, account security, and the rules used across the workspace." />
-    {error && <p className="settings-feedback settings-error" role="alert">{error}</p>}
-    {notice && <p className="settings-feedback settings-success" role="status">{notice}</p>}
+    <FeedbackToast message={error} type="error" onClose={onDismissError} />
+    <FeedbackToast message={notice} type="success" onClose={onDismissNotice} />
     <div className="settings-superadmin-layout">
       <nav className="sa-settings-nav" aria-label="Settings sections">
         {SECTIONS.map((section) => <button type="button" key={section.id} className={`sa-settings-nav-item${activeSection === section.id ? ' is-active' : ''}`} aria-current={activeSection === section.id ? 'page' : undefined} onClick={() => setActiveSection(section.id)}>
@@ -157,14 +176,14 @@ function SuperAdminSettingsWorkspace(props) {
             <h2 className="sa-settings-title">Access and invitations</h2>
             <div className="sa-settings-grid">
               <Panel className="settings-panel sa-settings-card">
-                <div className="settings-section-heading"><div><h2>Super Admin handover</h2><p>Move the Super Admin role through a request another Admin approves.</p></div><span className="settings-icon-badge" aria-hidden="true">↗</span></div>
+                <div className="settings-section-heading"><div><h2>Super Admin handover</h2><p>Offer the role to another active person. They accept from their own account, and the role changes once.</p></div><span className="settings-icon-badge" aria-hidden="true">↗</span></div>
                 {handover ? <div className="settings-request-card">
                   <p><b>{handover.fromName}</b> requested to hand over the role to <b>{handover.toName}</b>.</p>
                   <p className="settings-muted">Expires {new Date(handover.expiresAt).toLocaleString()}</p>
                   {handover.reason && <p className="settings-reason-note">Reason: {handover.reason}</p>}
                   <button type="button" disabled={busyKey === 'handover'} onClick={() => onDecideHandover('cancel')} style={styles.secondaryButton}>{busyKey === 'handover' ? 'Cancelling...' : 'Cancel request'}</button>
                 </div> : <form className="sa-card-form" onSubmit={onStartHandover}>
-                  <label className="settings-field">New Super Admin<select required value={handoverTarget} onChange={(event) => onSetHandoverTarget(event.target.value)} style={styles.input}><option value="">Choose a person</option>{activePeople.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}</select></label>
+                  <label className="settings-field">New Super Admin<select required value={handoverTarget} onChange={(event) => onSetHandoverTarget(event.target.value)} style={styles.input}><option value="">Choose an active person</option>{activePeople.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}</select></label>
                   <label className="settings-field">Reason<input required minLength={3} maxLength={500} value={handoverReason} onChange={(event) => onSetHandoverReason(event.target.value)} placeholder="Why are you handing over?" style={styles.input} /></label>
                   <button type="submit" disabled={busyKey === 'handover'} style={styles.button}>{busyKey === 'handover' ? 'Sending...' : 'Request handover'}</button>
                 </form>}
@@ -186,7 +205,12 @@ function SuperAdminSettingsWorkspace(props) {
             <h2 className="sa-settings-title">Passkeys</h2>
             <Panel className="settings-panel sa-passkey-workspace">
               <header className="sa-passkey-heading"><h2>Actions that need a passkey</h2><p>Choose which actions people must confirm with a passkey (Face ID, a fingerprint or their device PIN). Anyone without a passkey is asked to add one before they can do it.</p></header>
-              <div className="sa-policy-grid">{policyGroups.map((group) => <PasskeyPolicyCard key={group.title} {...group} {...editorProps} />)}</div>
+              <div className="sa-policy-grid">
+                <PasskeyPolicyCard {...policyGroups[0]} {...editorProps} />
+                <ApprovalPasskeyCard roles={approvalRoles || []} roleEdits={approvalRoleEdits || {}} savingRole={savingApprovalRole} onRoleValue={onApprovalRoleValue} onCancelRole={onCancelApprovalRole} onSaveRole={onSaveApprovalRole} />
+                <PasskeyPolicyCard {...policyGroups[1]} {...editorProps} />
+                <PasskeyPolicyCard {...policyGroups[2]} {...editorProps} />
+              </div>
             </Panel>
             <Panel className="settings-panel settings-passkey-panel sa-account-passkeys">
               <div className="settings-section-heading"><div><h2>Your passkeys</h2><p>Passkeys registered to your Super Admin account.</p></div><span className="settings-count-badge">{passkeys.length} saved</span></div>
@@ -199,17 +223,6 @@ function SuperAdminSettingsWorkspace(props) {
                 <label className="settings-field">Name this device<input maxLength={50} value={passkeyName} onChange={(event) => onSetPasskeyName(event.target.value)} placeholder="For example, Work laptop" style={styles.input} /></label>
                 <button type="submit" disabled={busyKey === 'passkey'} style={styles.button}>{busyKey === 'passkey' ? 'Starting...' : 'Add a passkey'}</button>
               </form>
-            </Panel>
-          </>}
-
-          {activeSection === 'review' && <>
-            <h2 className="sa-settings-title">Changes to review</h2>
-            <Panel className="settings-panel sa-settings-card sa-review-card">
-              <div className="settings-section-heading"><div><h2>Changes waiting for you</h2><p>Review sensitive changes requested by Admins.</p></div></div>
-              {pendingChanges.length ? <div className="settings-change-list">{pendingChanges.map((change) => <article className="settings-change-row" key={change.id}>
-                <div className="settings-change-copy"><b>{change.summary}</b><span>{changeKindLabel(change.kind)} · Requested by {change.requestedBy || 'an Admin'}</span>{change.reason && <small>Reason: {change.reason}</small>}</div>
-                <div className="settings-actions"><button type="button" disabled={busyKey === `change-${change.id}`} onClick={() => onDecidePendingChange(change, 'approve')} style={styles.button}>Approve</button><button type="button" disabled={busyKey === `change-${change.id}`} onClick={() => onDecidePendingChange(change, 'reject')} style={styles.secondaryButton}>Reject</button></div>
-              </article>)}</div> : <p className="sa-review-empty">Nothing needs your review right now.</p>}
             </Panel>
           </>}
 

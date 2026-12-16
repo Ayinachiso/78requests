@@ -85,6 +85,9 @@
 .users-access-filter-button:hover,
 .users-access-upload:hover,
 .users-access-resend:hover { background: var(--surface-muted); }
+.users-access-invite-actions { position: absolute; top: 50%; right: 16px; display: flex; gap: 8px; transform: translateY(-50%); }
+.users-access-invite-actions .users-access-resend { position: static; transform: none; }
+.users-access-resend:disabled { opacity: .52; cursor: not-allowed; }
 .users-access-primary:hover { filter: brightness(.92); }
 .users-access-filter-options {
   position: absolute;
@@ -107,6 +110,34 @@
 .users-access-notice { background: var(--status-ok-bg); color: var(--status-ok-fg); }
 .users-access-error { background: var(--error-bg); color: var(--error-text); }
 .users-access-list { display: grid; gap: 9px; padding: 13px 2px 2px; }
+.users-security-panel { margin: 0 0 16px; }
+.users-security-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:16px; }
+.users-security-heading h2 { margin:4px 0 0;color:var(--ink);font:700 19px/1.2 Sora,sans-serif; }
+.users-security-heading p { max-width:620px;margin:6px 0 0;color:var(--muted);font:400 12px/1.55 Inter,sans-serif; }
+.users-security-kicker { color:var(--teal);font:700 10px Inter,sans-serif;letter-spacing:.09em;text-transform:uppercase; }
+.users-security-refresh,.users-security-actions button { min-height:35px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:600 10px Inter,sans-serif;cursor:pointer; }
+.users-security-refresh:hover,.users-security-actions button:hover:not(:disabled) { background:var(--mint-soft); }
+.users-security-refresh:disabled,.users-security-actions button:disabled { opacity:.5;cursor:not-allowed; }
+.users-security-metrics { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:15px 0 10px; }
+.users-security-metrics>div { display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:52px;padding:10px 12px;border-radius:15px;background:var(--surface-muted); }
+.users-security-metrics span { color:var(--muted);font:500 10px Inter,sans-serif; }
+.users-security-metrics b { color:var(--ink);font:700 18px Sora,sans-serif; }
+.users-security-list { max-height:390px;overflow:auto;scrollbar-color:var(--line) transparent; }
+.users-security-row { display:grid;grid-template-columns:minmax(0,1.2fr) minmax(130px,.55fr) auto;align-items:center;gap:12px;min-height:64px;padding:10px 2px;border-top:1px solid var(--line-soft); }
+.users-security-person { min-width:0;display:grid;gap:4px; }
+.users-security-person>b { overflow:hidden;color:var(--ink);font:650 12px Inter,sans-serif;text-overflow:ellipsis;white-space:nowrap; }
+.users-security-person>span,.users-security-state small,.users-security-actions>small { color:var(--muted);font:400 10px/1.45 Inter,sans-serif; }
+.users-security-state { display:grid;justify-items:start;gap:4px; }
+.users-security-state>span { padding:5px 9px;border-radius:99px;font:650 9px Inter,sans-serif;white-space:nowrap; }
+.users-security-state .is-enabled { background:var(--status-ok-bg);color:var(--status-ok-fg); }
+.users-security-state .is-required { background:var(--status-warn-bg);color:var(--status-warn-fg); }
+.users-security-state .is-off { background:var(--status-muted-bg);color:var(--muted); }
+.users-security-actions { display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap; }
+.users-security-actions button { min-height:31px;padding:0 9px;font-size:9px; }
+.users-access-admin-toolbar { display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:14px; }
+.users-access-admin-toolbar .dashboard-search { flex:1 1 220px; }
+.users-access-admin-filters { display:flex;gap:6px;flex-wrap:wrap; }
+.users-access-admin-toolbar .users-access-primary,.users-access-admin-toolbar .users-access-upload { min-height:43px; }
 .users-access-row-wrap { position: relative; min-width: 0; }
 .users-access-row {
   width: 100%;
@@ -154,6 +185,9 @@
 }
 
 @media (max-width: 920px) {
+  .users-security-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .users-security-row { grid-template-columns:minmax(0,1fr) auto; }
+  .users-security-actions { grid-column:1/-1;justify-content:flex-start;padding-left:0; }
   .users-access-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .users-access-stat { min-height: 78px; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 8px; padding: 12px; border-radius: 18px; }
   .users-access-stat-icon { width: 40px; height: 40px; }
@@ -170,6 +204,7 @@
   .users-access-role small { font-size: 10px; }
   .users-access-role b { font-size: 11px; }
   .users-access-resend { position: static; justify-self: end; min-height: 36px; padding-inline: 10px; font-size: 10px; transform: none; }
+  .users-access-invite-actions { position: static; justify-content: flex-end; transform: none; }
 }
 
 @media (max-width: 520px) {
@@ -177,6 +212,18 @@
   .users-access .dashboard-page-header p { font-size: 13px !important; }
   .users-access .users-access-list-panel { padding: 11px !important; border-radius: 18px !important; }
   .users-access-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .users-security-panel { padding:14px!important;border-radius:18px!important; }
+  .users-security-heading { align-items:flex-start; }
+  .users-security-heading h2 { font-size:16px; }
+  .users-security-heading p { font-size:10px; }
+  .users-security-metrics>div { align-items:flex-start;flex-direction:column;min-height:58px; }
+  .users-security-row { grid-template-columns:minmax(0,1fr);gap:8px;padding:12px 2px; }
+  .users-security-state { grid-template-columns:auto 1fr;align-items:center; }
+  .users-security-actions { grid-column:auto; }
+  .users-access-admin-toolbar { display:grid;grid-template-columns:1fr 1fr; }
+  .users-access-admin-toolbar .dashboard-search,.users-access-admin-filters { grid-column:1/-1; }
+  .users-access-admin-filters { flex-wrap:nowrap;overflow:auto;padding-bottom:3px; }
+  .users-access-admin-toolbar .users-access-primary,.users-access-admin-toolbar .users-access-upload { width:100%;min-width:0;padding-inline:7px;font-size:10px; }
   .users-access-toolbar .dashboard-search { grid-column: 1 / -1; min-width: 0 !important; }
   .users-access-toolbar .dashboard-search input { min-height: 46px !important; }
   .users-access-filter-wrap,

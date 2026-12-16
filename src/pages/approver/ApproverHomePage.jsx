@@ -8,6 +8,7 @@ import { apiItems } from '../../services/useApiResource.js'
 import { requestMoney } from '../../services/requestPresentation.js'
 import { ageInDays, categoryOf, decisionTimeLabel, requesterOf, requestsDecidedByUser, requestIdOf, titleOf, waitingLabel, waitingSince } from './approverDashboardUtils.js'
 import ApproverFilterMenu from './ApproverFilterMenu.jsx'
+import FeedbackToast from '../../components/FeedbackToast.jsx'
 import '../../styles/approver-dashboard.css'
 
 function greeting() {
@@ -53,6 +54,7 @@ function ApproverHomePage({ onNavigate, onSelectRequest, currentUser, role = 'ap
   const [loading, setLoading] = useState(isApiConfigured())
   const [error, setError] = useState('')
   const [selectedCategories, setSelectedCategories] = useState(() => new Set())
+  const [now] = useState(() => Date.now())
 
   useEffect(() => {
     if (!isApiConfigured()) { setWaiting([]); setDecisions([]); setLoading(false); return undefined }
@@ -78,7 +80,6 @@ function ApproverHomePage({ onNavigate, onSelectRequest, currentUser, role = 'ap
     return () => { active = false }
   }, [currentUser?.id])
 
-  const now = Date.now()
   const categories = useMemo(() => [...new Set(waiting.map(categoryOf).filter(Boolean))].sort().map((value) => ({ value, label: value })), [waiting])
   const visibleWaiting = useMemo(() => waiting
     .filter((item) => !selectedCategories.size || selectedCategories.has(categoryOf(item)))
@@ -89,8 +90,8 @@ function ApproverHomePage({ onNavigate, onSelectRequest, currentUser, role = 'ap
   const oldestDays = waiting.reduce((longest, item) => Math.max(longest, ageInDays(waitingSince(item), now)), 0)
   const firstName = (currentUser?.fullName || currentUser?.name || '').trim().split(/\s+/)[0]
   const department = userLabel(currentUser?.department)
-  const position = userLabel(currentUser?.position || currentUser?.jobTitle)
-  const context = [department, position].filter(Boolean).join(' · ')
+  const roleName = userLabel(currentUser?.role)
+  const context = [department, roleName].filter(Boolean).join(' · ')
   const intro = loading
     ? 'Loading your approval queue…'
     : waiting.length
@@ -99,11 +100,17 @@ function ApproverHomePage({ onNavigate, onSelectRequest, currentUser, role = 'ap
   const dismissInstall = () => { setShowInstall(false); try { localStorage.setItem('78requests-install-dismissed-approver', 'true') } catch { /* Keep this dismissal for the current session. */ } }
   const openForReview = (item) => { onSelectRequest?.({ ...item, id: requestIdOf(item) }); onNavigate(role, 'review-request') }
   const openDetails = (item) => { onSelectRequest?.({ ...item, id: requestIdOf(item) }); onNavigate(role, 'request-detail') }
-  const toggleCategory = (value) => setSelectedCategories((current) => { const next = new Set(current); next.has(value) ? next.delete(value) : next.add(value); return next })
+  const toggleCategory = (value) => setSelectedCategories((current) => {
+    const next = new Set(current)
+    if (next.has(value)) next.delete(value)
+    else next.add(value)
+    return next
+  })
   const recent = decisions.slice(0, 3)
 
   return <div className="approver-dashboard">
-    <PageTitle eyebrow={context || (role === 'compliance' ? 'Compliance Officer' : 'Approver')} title={firstName ? `${greeting()}, ${firstName}` : 'Your approvals'} description={error || intro} actions={<Button onClick={() => onNavigate(role, 'approvals')} icon={<Icon name="requests" size={18} />}>See pending requests</Button>} />
+    <FeedbackToast message={error} type="error" onClose={() => setError('')} />
+    <PageTitle eyebrow={context || (role === 'compliance' ? 'Compliance Officer' : 'Approver')} title={firstName ? `${greeting()}, ${firstName}` : 'Your approvals'} description={intro} actions={<Button onClick={() => onNavigate(role, 'approvals')} icon={<Icon name="requests" size={18} />}>See pending requests</Button>} />
 
     {showInstall && <Surface className="employee-install-banner approver-install-banner">
       <span className="approver-install-icon" aria-hidden="true"><Icon name="plus" size={23} /></span>
@@ -123,7 +130,7 @@ function ApproverHomePage({ onNavigate, onSelectRequest, currentUser, role = 'ap
         <div className="approver-panel-heading"><h2>Waiting for you</h2><Button variant="secondary" onClick={() => onNavigate(role, 'approvals')}>See all</Button></div>
         <div className="approver-queue-toolbar">
           <ApproverFilterMenu options={categories} selected={selectedCategories} onToggle={toggleCategory} onClear={() => setSelectedCategories(new Set())} />
-          <Button variant="secondary" onClick={() => onNavigate(role, 'make-request')} icon="＋">Make a request</Button>
+          {currentUser?.permissions?.includes('submit_request') && <Button variant="secondary" onClick={() => onNavigate(role, 'make-request')} icon="＋">Make a request</Button>}
         </div>
         {loading && <p role="status" className="approver-dashboard-empty">Loading requests…</p>}
         {!loading && visibleWaiting.length > 0 && <div className="approver-dashboard-list">{visibleWaiting.slice(0, 4).map((item) => <ApprovalRow key={item.stepId || item.id} item={item} onClick={openForReview} now={now} />)}</div>}

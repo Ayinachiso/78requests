@@ -4,16 +4,19 @@ import Panel from "../../components/Panel.jsx";
 import Icon from "../../components/Icon.jsx";
 import PermissionsMatrixPreview from "./PermissionsMatrixPreview.jsx";
 import DelegationTab from "./DelegationTab.jsx";
-import SecurityTab from "./SecurityTab.jsx";
 import { useActionDialog } from "../../components/useActionDialog.jsx";
 import { useDialogAccessibility } from "../../components/useDialogAccessibility.js";
+import FeedbackToast from "../../components/FeedbackToast.jsx";
+import { cleanAmount, formatAmount } from "../../components/CommaAmountField.jsx";
 import {
   isApiConfigured,
   userFacingErrorMessage,
 } from "../../services/apiClient.js";
 import { managementApi } from "../../services/managementApi.js";
+import { passkeyApi } from "../../services/passkeyApi.js";
 import { apiItems } from "../../services/useApiResource.js";
 import {
+  isPeopleOperationsDepartment,
   isRetiredRoleName,
   managedRolesFrom,
 } from "../../utils/managedRoles.js";
@@ -24,7 +27,6 @@ const tabs = [
   "Permissions",
   "Workflow",
   "Delegation",
-  "Security",
 ];
 
 const formatNaira = (value) =>
@@ -33,15 +35,31 @@ const formatNaira = (value) =>
     currency: "NGN",
     maximumFractionDigits: 2,
   }).format(Number(value || 0));
+function roleTabsFor(scope, currentUser) {
+  if (scope === "superadmin") return tabs;
+  const permissions = new Set(Array.isArray(currentUser?.permissions) ? currentUser.permissions : []);
+  return [
+    ...(permissions.has("hr_access") ? ["Organisation"] : []),
+    ...(permissions.has("manage_roles") ? ["Permissions"] : []),
+    ...(permissions.has("configure_workflow") ? ["Workflow"] : []),
+    ...(permissions.has("hr_access") && (permissions.has("configure_workflow") || currentUser?.canApprove) ? ["Delegation"] : []),
+  ];
+}
 
-function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
+function RolesPage({ scope = "superadmin", onInvite, currentUser, initialTab = "Organisation" }) {
   const { confirm, prompt, dialog } = useActionDialog();
-  const [activeTab, setActiveTab] = useState("Organisation");
+  const visibleTabs = roleTabsFor(scope, currentUser);
+  const permissionsSet = new Set(Array.isArray(currentUser?.permissions) ? currentUser.permissions : []);
+  const canManagePeople = scope === "superadmin" || permissionsSet.has("hr_access");
+  const canManageRoles = scope === "superadmin" || permissionsSet.has("manage_roles");
+  const canConfigureWorkflow = scope === "superadmin" || permissionsSet.has("configure_workflow");
+  const canViewDelegations = scope === "superadmin" || (canManagePeople && (canConfigureWorkflow || currentUser?.canApprove === true));
+  const [activeTab, setActiveTab] = useState(() => visibleTabs.includes(initialTab) ? initialTab : visibleTabs[0] || "Workflow");
   const [departments, setDepartments] = useState([]);
   const [roles, setRoles] = useState([]);
   const [permissions, setPermissions] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [positionOptions, setPositionOptions] = useState([]);
+  const [roleOptions, setRoleOptions] = useState([]);
   const [users, setUsers] = useState([]);
   const [rules, setRules] = useState([]);
   const [delegations, setDelegations] = useState([]);
@@ -49,36 +67,45 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
   const [hierarchies, setHierarchies] = useState([]);
   const [errors, setErrors] = useState([]);
   const [loading, setLoading] = useState(isApiConfigured());
-  const [positionEdits, setPositionEdits] = useState({});
-  const [savingPosition, setSavingPosition] = useState("");
   const [notice, setNotice] = useState("");
   const [categoryEdits, setCategoryEdits] = useState({});
   const [categoryEditingId, setCategoryEditingId] = useState("");
   const [savingCategory, setSavingCategory] = useState("");
   const [roleEdits, setRoleEdits] = useState({});
   const [ruleForm, setRuleForm] = useState(null);
+  const [ruleFormAmountFocused, setRuleFormAmountFocused] = useState("");
+  const [approvalLimitFocused, setApprovalLimitFocused] = useState("");
   const [delegationForm, setDelegationForm] = useState(null);
   const [busyId, setBusyId] = useState("");
   const [hierarchyEdits, setHierarchyEdits] = useState({});
   const [approvalLaddersOpen, setApprovalLaddersOpen] = useState(false);
   const [selectedRuleCategoryId, setSelectedRuleCategoryId] = useState("");
   const [ruleAmount, setRuleAmount] = useState("850000");
+  const [ruleAmountFocused, setRuleAmountFocused] = useState(false);
   const [approvalPreview, setApprovalPreview] = useState([]);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState("");
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newCategoryDescription, setNewCategoryDescription] = useState("");
-  const [newCategoryPurchasedBy, setNewCategoryPurchasedBy] = useState("Requester");
   const [categoryFormOpen, setCategoryFormOpen] = useState(false);
   const [categoryBusy, setCategoryBusy] = useState(false);
   const [categoryDeleteBusyId, setCategoryDeleteBusyId] = useState("");
   const [departmentName, setDepartmentName] = useState("");
   const [departmentBusy, setDepartmentBusy] = useState(false);
   const [selectedDepartmentId, setSelectedDepartmentId] = useState("");
+  const [selectedRuleDepartmentId, setSelectedRuleDepartmentId] = useState("");
+  const [permissionsDepartmentId, setPermissionsDepartmentId] = useState("");
   const [departmentFormOpen, setDepartmentFormOpen] = useState(false);
   const [departmentError, setDepartmentError] = useState("");
   const [departmentRestoreTarget, setDepartmentRestoreTarget] = useState(null);
+  const [departmentMoveRequest, setDepartmentMoveRequest] = useState(null);
+  const [departmentMoveBusy, setDepartmentMoveBusy] = useState(false);
   const [newRolePermissions, setNewRolePermissions] = useState([]);
+
+  useEffect(() => {
+    const nextTab = visibleTabs.includes(initialTab) ? initialTab : visibleTabs[0] || "Workflow";
+    if (nextTab !== activeTab) setActiveTab(nextTab);
+  }, [initialTab, scope, currentUser?.canApprove, currentUser?.permissions?.join(",")]);
 
   function closeDepartmentDrawer() {
     setDepartmentFormOpen(false);
@@ -94,72 +121,72 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
     open: departmentFormOpen && scope === "superadmin",
     onEscape: closeDepartmentDrawer,
   });
+  const departmentMoveDialogRef = useDialogAccessibility({
+    open: Boolean(departmentMoveRequest) && scope === "superadmin",
+    onEscape: () => !departmentMoveBusy && setDepartmentMoveRequest(null),
+  });
 
   useEffect(() => {
     if (!isApiConfigured()) return undefined;
     let active = true;
     async function loadWorkflow() {
-      const results = await Promise.allSettled([
-        managementApi.listManagedDepartments({ active: true }),
-        managementApi.listRoles(),
-        managementApi.listPermissions(),
-        managementApi.listRequestCategories(),
-        managementApi.listApprovalRules(),
-        managementApi.listDelegations(),
-        managementApi.listPositions(),
-        managementApi.listUsers({ status: "Active", page: 1, pageSize: 100 }),
-      ]);
+      const keys = [];
+      const tasks = [];
+      const addTask = (key, task) => { keys.push(key); tasks.push(task); };
+      addTask("departments", scope === "admin" ? managementApi.listDepartments() : managementApi.listManagedDepartments({ active: true }));
+      if (canManageRoles) {
+        addTask("roles", managementApi.listRoles());
+        addTask("permissions", managementApi.listPermissions());
+      }
+      if (canConfigureWorkflow) {
+        addTask("categories", managementApi.listRequestCategories());
+        addTask("rules", managementApi.listApprovalRules());
+        addTask("roleOptions", managementApi.listRoleOptions());
+      }
+      if (canViewDelegations) addTask("delegations", managementApi.listDelegations());
+      if (canManagePeople) addTask("users", managementApi.listUsers({ status: "Active", page: 1, pageSize: 100 }));
+      const results = await Promise.allSettled(tasks);
       if (!active) return;
-      const [
-        departmentResult,
-        roleResult,
-        permissionResult,
-        categoryResult,
-        ruleResult,
-        delegationResult,
-        positionResult,
-        userResult,
-      ] = results;
+      const resultByKey = Object.fromEntries(keys.map((key, index) => [key, results[index]]));
       const failures = [];
       const read = (result, label, setter) => {
+        if (!result) return;
         if (result.status === "fulfilled") setter(apiItems(result.value));
         else
           failures.push(
             `${label}: ${result.reason?.message || "could not be loaded"}`,
           );
       };
-      read(departmentResult, "Departments", setDepartments);
-      read(roleResult, "Roles", (result) => setRoles(managedRolesFrom(result)));
-      read(permissionResult, "Permissions", setPermissions);
-      read(categoryResult, "Request categories", setCategories);
-      read(ruleResult, "Approval rules", setRules);
-      read(delegationResult, "Delegations", setDelegations);
-      if (positionResult.status === "fulfilled")
-        setPositionOptions(apiItems(positionResult.value));
-      if (userResult.status === "fulfilled")
-        setUsers(apiItems(userResult.value));
-      const departmentRows =
-        departmentResult.status === "fulfilled"
-          ? apiItems(departmentResult.value)
-          : [];
+      read(resultByKey.departments, "Departments", setDepartments);
+      read(resultByKey.roles, "Roles", (result) => setRoles(managedRolesFrom(result)));
+      read(resultByKey.permissions, "Permissions", setPermissions);
+      read(resultByKey.categories, "Request categories", setCategories);
+      read(resultByKey.rules, "Approval rules", setRules);
+      read(resultByKey.delegations, "Delegations", setDelegations);
+      if (resultByKey.roleOptions?.status === "fulfilled") setRoleOptions(apiItems(resultByKey.roleOptions.value));
+      if (resultByKey.users?.status === "fulfilled") setUsers(apiItems(resultByKey.users.value));
+      const departmentRows = resultByKey.departments?.status === "fulfilled" ? apiItems(resultByKey.departments.value) : [];
+      setPermissionsDepartmentId((current) => {
+        if (current && departmentRows.some((department) => String(department.id) === String(current))) return current;
+        return String(departmentRows.find((department) => department.name?.trim().toLowerCase() === "engineering")?.id || departmentRows[0]?.id || "");
+      });
+      setSelectedRuleDepartmentId((current) => {
+        if (current && departmentRows.some((department) => String(department.id) === String(current))) return current;
+        return String(departmentRows.find((department) => department.name?.trim().toLowerCase() === "engineering")?.id || departmentRows[0]?.id || "");
+      });
       setSelectedDepartmentId(
         (current) => current || departmentRows[0]?.id || "",
       );
-      const categoryRows =
-        categoryResult.status === "fulfilled"
-          ? apiItems(categoryResult.value)
-          : [];
+      const categoryRows = resultByKey.categories?.status === "fulfilled" ? apiItems(resultByKey.categories.value) : [];
       setSelectedRuleCategoryId(
         (current) =>
           current ||
           categoryRows.find((category) => category.isActive !== false)?.id ||
           "",
       );
-      const hierarchyResults = await Promise.allSettled(
-        departmentRows.map((department) =>
-          managementApi.getDepartmentApprovalHierarchy(department.id),
-        ),
-      );
+      const hierarchyResults = canConfigureWorkflow ? await Promise.allSettled(
+        departmentRows.map((department) => managementApi.getDepartmentApprovalHierarchy(department.id)),
+      ) : [];
       if (!active) return;
       const loadedHierarchies = [];
       hierarchyResults.forEach((result, index) => {
@@ -188,10 +215,55 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
     return () => {
       active = false;
     };
-  }, [scope]);
+  }, [scope, canManagePeople, canManageRoles, canConfigureWorkflow, canViewDelegations]);
 
   const selectedDepartment = departments.find(
     (department) => String(department.id) === String(selectedDepartmentId),
+  );
+  const selectedRuleDepartment = departments.find(
+    (department) => String(department.id) === String(selectedRuleDepartmentId),
+  );
+  const isSystemAdminDepartment = (department) =>
+    String(department?.name || "").trim().toLowerCase() === "admin";
+  const permissionsDepartment = departments.find(
+    (department) => String(department.id) === String(permissionsDepartmentId),
+  );
+  const rolesForPermissionsDepartment = permissionsDepartment
+    ? (() => {
+        if (!canConfigureWorkflow && !canManagePeople) return roles;
+        const departmentRoleIds = new Set(
+          (hierarchies.find((item) => String(item.departmentId) === String(permissionsDepartmentId))?.rungs || [])
+            .map((rung) => String(rung.roleId || rung.role?.id || ""))
+            .filter(Boolean),
+        );
+        const departmentRoleNames = new Set(
+          users
+            .filter((person) => String(person.department || person.departmentName || "").toLowerCase() === String(permissionsDepartment.name || "").toLowerCase())
+            .map((person) => String(person.role || person.roleName || "").toLowerCase())
+            .filter(Boolean),
+        );
+        return roles.filter((role) => departmentRoleIds.has(String(role.id)) || departmentRoleNames.has(String(role.name || "").toLowerCase()));
+      })()
+    : [];
+  const permissionsDepartmentPicker = (
+    <label className="pm-department-picker" title="Choose a department to review its roles and access rules.">
+      <span>Department</span>
+      <select
+        className="pm-department-select"
+        aria-label="Filter roles by department"
+        value={permissionsDepartmentId}
+        onChange={(event) => {
+          setPermissionsDepartmentId(event.target.value);
+          setRoleEdits({});
+          setNewRolePermissions([]);
+          setNotice("");
+          setErrors([]);
+        }}
+        disabled={loading || !departments.length}
+      >
+        {departments.map((department) => <option key={department.id} value={String(department.id)}>{department.name}</option>)}
+      </select>
+    </label>
   );
   const summaryPeople = selectedDepartment
     ? users.filter(
@@ -217,11 +289,19 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
     ).length;
   };
 
-  const visibleTabs =
-    scope === "admin" ? tabs.filter((tab) => tab !== "Security") : tabs;
-  const positions = hierarchies.flatMap((hierarchy) =>
-    (hierarchy.positions || []).map((position) => ({
-      ...position,
+  // Ladder membership itself grants approval eligibility; don't require a static
+  // approve_requests permission before a role can be configured as a rung.
+  const employeeRoleOption = roleOptions.find(
+    (option) => String(option.name || option.title || "").trim().toLowerCase() === "employee",
+  );
+  const approverRoleOptions = roleOptions.filter(
+    (option) =>
+      !isRetiredRoleName(option.name || option.title) &&
+      String(option.id) !== String(employeeRoleOption?.id),
+  );
+  const rungs = hierarchies.flatMap((hierarchy) =>
+    (hierarchy.rungs || []).map((role) => ({
+      ...role,
       departmentId: hierarchy.departmentId,
       departmentName: hierarchy.departmentName,
     })),
@@ -230,16 +310,21 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
     (hierarchy) =>
       String(hierarchy.departmentId) === String(selectedDepartmentId),
   );
+  const selectedRuleHierarchy = hierarchies.find(
+    (hierarchy) =>
+      String(hierarchy.departmentId) === String(selectedRuleDepartmentId),
+  );
   const selectedRuleCategory = categories.find(
     (category) => String(category.id) === String(selectedRuleCategoryId),
   );
+  const parsedRuleAmount = Number(ruleAmount.replaceAll(",", ""));
   const formattedRuleAmount =
-    ruleAmount.trim() === "" ? null : Number(ruleAmount);
+    ruleAmount.trim() === "" || !Number.isFinite(parsedRuleAmount) ? null : parsedRuleAmount;
   const categoryRules = rules.filter(
     (rule) =>
       String(rule.categoryId) === String(selectedRuleCategoryId) &&
       (!rule.departmentId ||
-        String(rule.departmentId) === String(selectedDepartmentId)),
+        String(rule.departmentId) === String(selectedRuleDepartmentId)),
   );
   const eligibleRules = categoryRules.filter(
     (rule) =>
@@ -252,16 +337,16 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
   );
   const matchedRule =
     eligibleRules.find(
-      (rule) => String(rule.departmentId) === String(selectedDepartmentId),
+      (rule) => String(rule.departmentId) === String(selectedRuleDepartmentId),
     ) || eligibleRules.find((rule) => !rule.departmentId);
   const ruleFormMin =
     ruleForm?.minAmount === "" || ruleForm?.minAmount == null
       ? NaN
-      : Number(ruleForm.minAmount);
+      : Number(String(ruleForm.minAmount).replaceAll(",", ""));
   const ruleFormMax =
     ruleForm?.maxAmount === "" || ruleForm?.maxAmount == null
       ? null
-      : Number(ruleForm.maxAmount);
+      : Number(String(ruleForm.maxAmount).replaceAll(",", ""));
   const ruleFormRangeError = !ruleForm
     ? ""
     : !Number.isFinite(ruleFormMin) || ruleFormMin < 0
@@ -286,12 +371,19 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
       activeTab !== "Workflow" ||
       !isApiConfigured() ||
       !selectedRuleCategoryId ||
-      !selectedDepartmentId ||
+      !selectedRuleDepartmentId ||
       (formattedRuleAmount != null &&
         (!Number.isFinite(formattedRuleAmount) || formattedRuleAmount < 0))
     ) {
       setApprovalPreview([]);
       setPreviewError("");
+      setPreviewBusy(false);
+      return undefined;
+    }
+    if (ruleForm) {
+      setApprovalPreview([]);
+      setPreviewError("");
+      setPreviewBusy(false);
       return undefined;
     }
     let active = true;
@@ -301,7 +393,7 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
       try {
         const result = await managementApi.previewApprovalRoute({
           categoryId: selectedRuleCategoryId,
-          departmentId: selectedDepartmentId,
+          departmentId: selectedRuleDepartmentId,
           amount: formattedRuleAmount,
         });
         if (active)
@@ -327,10 +419,11 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
   }, [
     activeTab,
     selectedRuleCategoryId,
-    selectedDepartmentId,
+    selectedRuleDepartmentId,
     formattedRuleAmount,
     rules,
     hierarchies,
+    ruleForm,
   ]);
   const inputStyle = {
     minHeight: 38,
@@ -361,7 +454,7 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
         <div>
           {rows.map((row, index) => (
             <div
-              key={row.id || row.positionId || row.key || row.name || index}
+              key={row.id || row.roleId || row.key || row.name || index}
               style={{
                 padding: "12px 4px",
                 borderTop: index ? "1px solid var(--line-soft)" : 0,
@@ -423,8 +516,8 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                   (item) => String(item.departmentId) === String(department.id),
                 );
                 const departmentRungs = departmentHierarchy
-                  ? (departmentHierarchy.positions || []).map((item) => ({
-                      positionId: item.positionId,
+                  ? (departmentHierarchy.rungs || []).map((item) => ({
+                      roleId: item.roleId,
                       scope: item.scope || "Department",
                       approvalLimit: item.approvalLimit ?? null,
                     }))
@@ -438,25 +531,25 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                     {departmentRungs.length ? (
                       <div className="rw-ladder-chips">
                         {departmentRungs.map((rung, index) => {
-                          const position =
-                            positionOptions.find(
+                          const role =
+                            roleOptions.find(
                               (item) =>
-                                String(item.id) === String(rung.positionId),
+                                String(item.id) === String(rung.roleId),
                             ) ||
-                            departmentHierarchy.positions?.find(
+                            departmentHierarchy.rungs?.find(
                               (item) =>
-                                String(item.positionId) ===
-                                String(rung.positionId),
+                                String(item.roleId) ===
+                                String(rung.roleId),
                             );
                           const title =
-                            position?.title ||
-                            position?.position ||
-                            position?.name ||
+                            role?.title ||
+                            role?.role ||
+                            role?.name ||
                             "Approver";
                           return (
                             <span
                               className="rw-ladder-chip"
-                              key={`${department.id}-${rung.positionId}-${index}`}
+                              key={`${department.id}-${rung.roleId}-${index}`}
                             >
                               <b>{index + 1}</b>
                               {title}
@@ -489,9 +582,35 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
     );
 
   const renderProcurementRules = () => {
-    const route = Array.isArray(approvalPreview)
+    const draftRoute = ruleForm
+      ? ruleForm.useCustomSteps
+        ? ruleForm.steps.map((step, index) => {
+            const role = roleOptions.find(
+              (item) => String(item.id) === String(step.roleId),
+            );
+            return {
+              id: `draft-${index}`,
+              role: role?.title || role?.name || "Choose an approver",
+              scope: step.scope || "Department",
+            };
+          })
+        : (selectedRuleHierarchy?.rungs || [])
+            .slice(0, Math.max(0, Number(ruleForm.finalLevel) || 0))
+            .map((rung, index) => {
+              const role = roleOptions.find(
+                (item) => String(item.id) === String(rung.roleId),
+              );
+              return {
+                id: `draft-${index}`,
+                role: role?.title || role?.name || rung.roleName || `Stage ${index + 1}`,
+                scope: rung.scope || "Department",
+              };
+            })
+      : null;
+    const route = draftRoute || (Array.isArray(approvalPreview)
       ? approvalPreview
-      : apiItems(approvalPreview);
+      : apiItems(approvalPreview));
+    const previewRule = ruleForm || matchedRule;
     const editingCategory = categories.find(
       (category) => String(category.id) === String(categoryEditingId),
     );
@@ -514,10 +633,27 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
             (department) => String(department.id) === String(departmentId),
           )?.name || "Archived department"
         : "All departments";
+    const ruleRouteLabel = (rule) => {
+      if (rule.steps?.length) {
+        return rule.steps.map((step, index) => {
+          const role = roleOptions.find((item) => String(item.id) === String(step.roleId));
+          return role?.title || role?.name || step.roleName || `Approver ${index + 1}`;
+        }).join(" → ");
+      }
+      const departmentHierarchy = hierarchies.find((item) => String(item.departmentId) === String(rule.departmentId));
+      const finalLevel = Number(rule.finalLevel || 0);
+      const stages = (departmentHierarchy?.rungs || [])
+        .slice(0, finalLevel || undefined)
+        .map((rung, index) => {
+          const role = roleOptions.find((item) => String(item.id) === String(rung.roleId));
+          return role?.title || role?.name || rung.roleName || `Stage ${index + 1}`;
+        });
+      return stages.length ? stages.join(" → ") : `Department ladder · through stage ${rule.finalLevel || "all"}`;
+    };
     const categoryLabel = (categoryId) =>
       categories.find((category) => String(category.id) === String(categoryId))
         ?.name || "Archived category";
-    const allThresholdRules = [...rules].sort((a, b) => {
+    const allThresholdRules = rules.filter((rule) => rule.isActive !== false).sort((a, b) => {
       const categoryOrder = categoryLabel(a.categoryId).localeCompare(
         categoryLabel(b.categoryId),
       );
@@ -528,9 +664,11 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
       if (departmentOrder) return departmentOrder;
       return Number(a.minAmount || 0) - Number(b.minAmount || 0);
     });
-    const amountRuleLabel = matchedRule
-      ? describeRange(matchedRule)
-      : "Matched by backend";
+    const amountRuleLabel = ruleForm
+      ? `${money(ruleForm.minAmount)} – ${ruleForm.maxAmount === "" ? "and above" : money(ruleForm.maxAmount)}`
+      : matchedRule
+        ? describeRange(matchedRule)
+        : "Matched by backend";
     const onAddCategory = async () => {
       const name = newCategoryName.trim();
       if (!name) return;
@@ -541,7 +679,6 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
         const created = await managementApi.createRequestCategory({
           name,
           description: newCategoryDescription.trim(),
-          purchasedBy: newCategoryPurchasedBy,
         });
         if (created?.kind || created?.status === 202)
           setNotice("Request category sent to the Super Admin for approval.");
@@ -555,7 +692,6 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
         setCategoryFormOpen(false);
         setNewCategoryName("");
         setNewCategoryDescription("");
-        setNewCategoryPurchasedBy("Requester");
       } catch (error) {
         setErrors((current) => [
           ...current,
@@ -644,39 +780,39 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
       }
     };
     const openRuleEditor = (current = matchedRule) => {
-      if (!current && (!selectedRuleCategoryId || !selectedDepartmentId)) return;
+      if (!current && (!selectedRuleCategoryId || !selectedRuleDepartmentId)) return;
       const categoryId = current?.categoryId || selectedRuleCategoryId;
       if (!categoryId) return;
       setSelectedRuleCategoryId(categoryId);
-      if (current?.departmentId)
-        setSelectedDepartmentId(current.departmentId);
-      const startingAmount =
-        formattedRuleAmount == null ? "" : String(formattedRuleAmount);
+      if (current?.departmentId) setSelectedRuleDepartmentId(current.departmentId);
+      const ruleDepartmentId = current
+        ? current.departmentId == null
+          ? ""
+          : String(current.departmentId)
+        : String(selectedRuleDepartmentId);
+      const formHierarchy = hierarchies.find(
+        (item) => String(item.departmentId) === String(current?.departmentId || selectedRuleDepartmentId),
+      );
       setRuleForm({
         id: current?.id || "",
         categoryId,
-        departmentId: current
-          ? current.departmentId == null
-            ? ""
-            : String(current.departmentId)
-          : selectedDepartmentId,
-        minAmount:
-          current?.minAmount ?? (startingAmount === "" ? 0 : startingAmount),
-        maxAmount: current ? (current.maxAmount ?? "") : startingAmount,
+        departmentId: ruleDepartmentId,
+        minAmount: current?.minAmount ?? 0,
+        maxAmount: current ? (current.maxAmount ?? "") : "",
         finalLevel:
           current?.finalLevel ||
           (current?.steps?.length
             ? ""
-            : Math.max(1, selectedHierarchy?.positions?.length || 1)),
+            : Math.max(1, formHierarchy?.rungs?.length || 1)),
         useCustomSteps: Boolean(current?.steps?.length),
         steps: (current?.steps || []).map((step) => ({
-          positionId: step.positionId,
+          roleId: step.roleId,
           scope: step.scope || "Department",
         })),
         useApprovalLimits: Boolean(current?.useApprovalLimits),
         requiresReconciliation: Boolean(current?.requiresReconciliation),
         whenLastApproverAway: current?.whenLastApproverAway || "GoUpLadder",
-        fallbackPositionId: current?.fallback?.positionId || "",
+        fallbackRoleId: current?.fallback?.roleId || "",
         fallbackScope: current?.fallback?.scope || "Department",
       });
     };
@@ -691,8 +827,8 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
           (!Number.isInteger(finalLevel) || finalLevel < 1)) ||
         (draft.useCustomSteps &&
           (!draft.steps.length ||
-            draft.steps.some((step) => !step.positionId))) ||
-        (draft.whenLastApproverAway === "SendTo" && !draft.fallbackPositionId)
+            draft.steps.some((step) => !step.roleId))) ||
+        (draft.whenLastApproverAway === "SendTo" && !draft.fallbackRoleId)
       )
         return;
       setBusyId("rule:new");
@@ -702,19 +838,19 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
         const payload = {
           categoryId: draft.categoryId,
           departmentId: draft.departmentId || null,
-          minAmount: Number(draft.minAmount),
-          maxAmount: draft.maxAmount === "" ? null : Number(draft.maxAmount),
+          minAmount: Number(String(draft.minAmount).replaceAll(",", "")),
+          maxAmount: draft.maxAmount === "" ? null : Number(String(draft.maxAmount).replaceAll(",", "")),
           finalLevel: draft.useCustomSteps ? null : finalLevel,
           steps: draft.useCustomSteps
             ? draft.steps.map((step) => ({
-                positionId: step.positionId,
+                roleId: step.roleId,
                 scope: step.scope || "Department",
               }))
             : null,
           fallback:
             draft.whenLastApproverAway === "SendTo"
               ? {
-                  positionId: draft.fallbackPositionId,
+                  roleId: draft.fallbackRoleId,
                   scope: draft.fallbackScope || "Department",
                 }
               : null,
@@ -745,8 +881,7 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
           );
         }
         setSelectedRuleCategoryId(draft.categoryId);
-        if (draft.departmentId)
-          setSelectedDepartmentId(draft.departmentId);
+        if (draft.departmentId) setSelectedRuleDepartmentId(draft.departmentId);
         setRuleForm(null);
       } catch (error) {
         setErrors((current) => [
@@ -771,8 +906,7 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
         <section className="rw-procurement-section rw-category-section">
           <h3>Request categories</h3>
           <p className="rw-threshold-hint">
-            Configure the categories people can choose, what each category
-            means, and who buys the items.
+            Select a category to inspect its route. Add or edit categories here; set each category’s approval amounts below.
           </p>
           <div
             className="rw-category-chips"
@@ -829,38 +963,6 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
               <span className="rw-empty">No request categories yet.</span>
             )}
           </div>
-          {categories.some((category) => category.isActive === false) && (
-            <div className="rw-inactive-categories">
-              <h4>Inactive categories</h4>
-              {categories
-                .filter((category) => category.isActive === false)
-                .map((category) => (
-                  <div className="rw-inactive-category" key={category.id}>
-                    <div>
-                      <b>{category.name}</b>
-                      <small>Unavailable for new requests</small>
-                    </div>
-                    <button
-                      type="button"
-                      className="rw-secondary"
-                      onClick={() => editCategory(category)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="rw-secondary"
-                      disabled={Boolean(categoryDeleteBusyId)}
-                      onClick={() => onReactivateCategory(category)}
-                    >
-                      {categoryDeleteBusyId === String(category.id)
-                        ? "Saving…"
-                        : "Reactivate"}
-                    </button>
-                  </div>
-                ))}
-            </div>
-          )}
           {editingCategory && categoryEdit && (
             <form
               className="rw-category-editor"
@@ -909,26 +1011,6 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                       }))
                     }
                   />
-                </label>
-                <label className="rw-field-label">
-                  Who buys this?
-                  <select
-                    value={categoryEdit.purchasedBy || "Requester"}
-                    onChange={(event) =>
-                      setCategoryEdits((current) => ({
-                        ...current,
-                        [editingCategory.id]: {
-                          ...categoryEdit,
-                          purchasedBy: event.target.value,
-                        },
-                      }))
-                    }
-                  >
-                    <option value="Requester">Requester</option>
-                    <option value="ProcurementOfficer">
-                      Procurement Officer
-                    </option>
-                  </select>
                 </label>
                 <label className="rw-field-label rw-category-description">
                   Description
@@ -1008,18 +1090,6 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                   placeholder="What belongs in this category?"
                 />
               </label>
-              <label className="rw-field-label">
-                Who buys this?
-                <select
-                  value={newCategoryPurchasedBy}
-                  onChange={(event) =>
-                    setNewCategoryPurchasedBy(event.target.value)
-                  }
-                >
-                  <option value="Requester">Requester</option>
-                  <option value="ProcurementOfficer">Procurement Officer</option>
-                </select>
-              </label>
               <button
                 className="rw-primary"
                 type="submit"
@@ -1050,53 +1120,38 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
             </button>
           )}
         </section>
-        <section className="rw-procurement-section rw-amount-section">
-          <label className="rw-amount-label" htmlFor="rw-rule-amount">
-            Preview amount
-          </label>
-          <div className="rw-amount-control">
-            <span aria-hidden="true">₦</span>
-            <input
-              id="rw-rule-amount"
-              type="number"
-              min="0"
-              step="0.01"
-              inputMode="decimal"
-              value={ruleAmount}
-              onChange={(event) => setRuleAmount(event.target.value)}
-              aria-label="Preview request amount in naira"
-              placeholder="Any amount"
-            />
-          </div>
-          <p className="rw-threshold-hint">
-            The backend matches inclusive minimum and maximum amounts. Leave
-            this blank to preview a rule for requests with no amount.
-          </p>
-        </section>
+        <div className="rw-threshold-workbench">
         <section className="rw-procurement-section rw-threshold-section">
           <header className="rw-threshold-heading">
             <div>
-              <h3>All amount thresholds</h3>
-              <p>
-                Every configured range across categories and departments,
-                including inactive rules.
-              </p>
+              <h3>Saved amount rules</h3>
+              <p>Active thresholds across every department.</p>
             </div>
             <button
               type="button"
-              className="rw-secondary"
+              className="rw-primary"
               onClick={() => openRuleEditor(null)}
-              disabled={!selectedRuleCategoryId || !selectedDepartmentId}
+              disabled={!selectedRuleCategoryId || !selectedRuleDepartmentId}
             >
-              ＋ Add amount rule
+              ＋ Add rule
             </button>
           </header>
+          <p className="rw-threshold-hint rw-rules-explainer">
+            A rule matches one category, one department (or all departments), and an amount range. The minimum and maximum are included; a blank maximum means no upper limit.
+          </p>
           {loading ? (
             <p className="rw-empty" role="status">
-              Loading amount thresholds…
+              Loading category and amount rules…
             </p>
           ) : allThresholdRules.length ? (
-            <div className="rw-threshold-list">
+            <div className="rw-threshold-list rw-category-rules-table" role="table" aria-label="Category and amount rules">
+              <div className="rw-threshold-row rw-threshold-header" role="row">
+                <span role="columnheader">Category</span>
+                <span role="columnheader">Department</span>
+                <span role="columnheader">Amount range</span>
+                <span role="columnheader">Approvers</span>
+                <span role="columnheader">Actions</span>
+              </div>
               {allThresholdRules.map((rule) => {
                 const ruleCategory = categories.find(
                   (category) =>
@@ -1106,38 +1161,28 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                 const ruleIsActive = rule.isActive !== false;
                 const effective = ruleIsActive && categoryIsActive;
                 return (
-                  <article className="rw-threshold-row" key={rule.id}>
-                    <div className="rw-threshold-copy">
-                      <b>
-                        {categoryLabel(rule.categoryId)} · {describeRange(rule)}
-                      </b>
-                      <span>
-                        {departmentLabel(rule.departmentId)} ·{" "}
-                        {rule.steps?.length
-                          ? `${rule.steps.length}-step custom chain`
-                          : `Department ladder through stage ${rule.finalLevel}`}
-                        {rule.requiresReconciliation
-                          ? " · Receipt reconciliation"
-                          : ""}
-                        {rule.useApprovalLimits
-                          ? " · Rung limits can finish approval early"
-                          : ""}
-                      </span>
+                  <div className="rw-threshold-row" role="row" key={rule.id}>
+                    <div className="rw-threshold-cell rw-threshold-category" role="cell" data-label="Category">
+                      <b>{categoryLabel(rule.categoryId)}</b>
+                      {!effective && <small className="rw-rule-inactive-label">{!ruleIsActive ? "Off" : "Category off"}</small>}
                     </div>
-                    <span
-                      className={
-                        effective
-                          ? "rw-threshold-status"
-                          : "rw-threshold-status is-inactive"
-                      }
-                    >
-                      {!ruleIsActive
-                        ? "Off"
-                        : categoryIsActive
-                          ? "Active"
-                          : "Category off"}
-                    </span>
-                    <div className="rw-threshold-actions">
+                    <div className="rw-threshold-cell rw-threshold-department" role="cell" data-label="Department">
+                      <b>{departmentLabel(rule.departmentId)}</b>
+                    </div>
+                    <div className="rw-threshold-cell rw-threshold-range" role="cell" data-label="Amount range">
+                      <b>{describeRange(rule)}</b>
+                    </div>
+                    <div className="rw-threshold-cell rw-threshold-route" role="cell" data-label="Approvers">
+                      <span>{ruleRouteLabel(rule)}</span>
+                      {(rule.requiresReconciliation || rule.useApprovalLimits) && (
+                        <small>
+                          {rule.requiresReconciliation ? "Receipt check" : ""}
+                          {rule.requiresReconciliation && rule.useApprovalLimits ? " · " : ""}
+                          {rule.useApprovalLimits ? "Limits can finish approval early" : ""}
+                        </small>
+                      )}
+                    </div>
+                    <div className="rw-threshold-actions" role="cell" data-label="Actions">
                       {ruleIsActive && (
                         <>
                           <button
@@ -1149,18 +1194,18 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                           </button>
                           <button
                             type="button"
-                            className="rw-secondary"
+                            className="rw-rule-disable-button"
+                            aria-label={`Turn off rule for ${categoryLabel(rule.categoryId)}: ${describeRange(rule)}`}
+                            title="Turn off rule"
                             disabled={busyId === `rule:${rule.id}`}
                             onClick={() => deactivateRule(rule)}
                           >
-                            {busyId === `rule:${rule.id}`
-                              ? "Turning off…"
-                              : "Turn off"}
+                            <Icon name="trash" size={16} />
                           </button>
                         </>
                       )}
                     </div>
-                  </article>
+                  </div>
                 );
               })}
             </div>
@@ -1174,38 +1219,52 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
         <section className="rw-procurement-section rw-route-section">
           <header className="rw-route-heading">
             <div>
-              <h3>See who approves</h3>
-              {selectedRuleCategory && selectedDepartment && (
-                <p>
-                  {selectedRuleCategory.name} request for{" "}
-                  <b>
-                    {formattedRuleAmount == null
-                      ? "any amount"
-                      : money(formattedRuleAmount)}
-                  </b>{" "}
-                  in {selectedDepartment.name}.
-                </p>
-              )}
+              <div className="rw-route-title-line"><h3>Live route preview</h3></div>
             </div>
-            <button
-              type="button"
-              className="rw-primary rw-edit-chain"
-              onClick={() => openRuleEditor(matchedRule)}
-              disabled={!selectedRuleCategoryId || !selectedDepartmentId}
-            >
-              {matchedRule ? "Edit matching rule" : "Create approval rule"}
-            </button>
+            <div className="rw-route-controls">
+              <label className="rw-preview-field">
+                <span>Category</span>
+                <select
+                  aria-label="Preview category"
+                  value={String(selectedRuleCategoryId)}
+                  onChange={(event) => setSelectedRuleCategoryId(event.target.value)}
+                  disabled={loading || !categories.length}
+                >
+                  {categories.filter((category) => category.isActive !== false).map((category) => (
+                    <option key={category.id} value={String(category.id)}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="rw-preview-field">
+                <span>Department</span>
+                <select aria-label="Preview department" value={String(selectedRuleDepartmentId)} onChange={(event) => setSelectedRuleDepartmentId(event.target.value)} disabled={loading || !departments.length}>
+                  {departments.map((department) => <option key={department.id} value={String(department.id)}>{department.name}</option>)}
+                </select>
+              </label>
+              <label className="rw-preview-field rw-preview-amount">
+                <span>Amount</span>
+                <span className="rw-amount-control">
+                  <span aria-hidden="true">₦</span>
+                  <input
+                    id="rw-rule-amount"
+                    type="text"
+                    inputMode="numeric"
+                    value={ruleAmountFocused || !ruleAmount.trim() ? ruleAmount : Number(ruleAmount.replaceAll(",", "")).toLocaleString("en-NG")}
+                    onFocus={() => setRuleAmountFocused(true)}
+                    onBlur={() => setRuleAmountFocused(false)}
+                    onChange={(event) => setRuleAmount(event.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"))}
+                    aria-label="Test request amount in naira"
+                    placeholder="Enter amount"
+                  />
+                </span>
+              </label>
+            </div>
           </header>
-          {matchedRule?.steps?.length > 0 && (
-            <p className="rw-threshold-hint" role="status">
-              This matching rule uses a custom chain, so department ladder
-              changes will not affect it. Edit the rule and choose “Use
-              department ladder” to route requests through the ladder.
-            </p>
-          )}
-          {!selectedRuleCategoryId || !selectedDepartmentId ? (
+          {!selectedRuleCategoryId || !selectedRuleDepartmentId ? (
             <p className="rw-empty">
-              Choose a category and department to preview the approval order.
+              Choose a category and department to preview its route.
             </p>
           ) : previewBusy ? (
             <p role="status" className="rw-empty">
@@ -1216,86 +1275,33 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
               {previewError}
             </p>
           ) : route.length ? (
-            <div className="rw-route-preview">
-              <div className="rw-route-start">
-                <span>✓</span>
-                <div>
-                  <b>Requester sends the request</b>
-                  <small>The chain starts here</small>
-                </div>
-              </div>
+            <div className="rw-route-preview rw-route-preview-compact">
               {route.map((step, index) => (
                 <div
                   className="rw-route-step"
-                  key={step.id || `${step.position}-${index}`}
+                  key={step.id || `${step.role}-${index}`}
                 >
-                  <span className="rw-route-number">{index + 1}</span>
-                  <div>
-                    <b>
-                      {step.position || step.title || `Approver ${index + 1}`}
-                    </b>
-                    <small>
-                      {step.scope === "Bank"
-                        ? "Bank-wide approval"
-                        : "Department approval"}
-                    </small>
-                    <i>{amountRuleLabel}</i>
-                  </div>
+                  <span className="rw-route-number" aria-hidden="true" />
+                  <div><b>{step.role || step.title || step.roleName || step.name || `Approver ${index + 1}`}</b></div>
                 </div>
               ))}
-              <div className="rw-route-end">
-                <span>₦</span>
-                <div>
-                  <b>Finance Officer pays</b>
-                  <small>
-                    {selectedRuleCategory?.purchasedBy === "ProcurementOfficer"
-                      ? "To the vendor after every approver says yes"
-                      : "From Bank78 after every approver says yes"}
-                  </small>
-                </div>
-              </div>
-              {selectedRuleCategory?.purchasedBy === "ProcurementOfficer" ? (
-                <div className="rw-route-end">
-                  <span>✓</span>
-                  <div>
-                    <b>Requester confirms delivery</b>
-                    <small>After the items arrive</small>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  {matchedRule?.requiresReconciliation && (
-                    <>
-                      <div className="rw-route-end">
-                        <span>↗</span>
-                        <div>
-                          <b>Requester uploads the receipt</b>
-                          <small>After the purchase is complete</small>
-                        </div>
-                      </div>
-                      <div className="rw-route-end">
-                        <span>✓</span>
-                        <div>
-                          <b>Finance checks the receipt</b>
-                          <small>To complete reconciliation</small>
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </>
-              )}
             </div>
           ) : (
             <p className="rw-empty">
-              No approval route was returned for this category, amount and
-              department. Create a saved amount rule to define one.
+              {ruleForm && !ruleForm.useCustomSteps
+                ? "This department has no approval stages yet. Add stages in the approval ladder above."
+                : "No approval route was returned for this category, amount and department. Create a saved amount rule to define one."}
             </p>
           )}
+        </section>
+        </div>
           {ruleForm && (
+            <div className="rw-rule-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setRuleForm(null); }}>
+            <section className="rw-procurement-section rw-rule-editor-section" role="dialog" aria-modal="true" aria-labelledby="rw-rule-editor-title">
             <form className="rw-rule-editor" onSubmit={submitRule}>
               <div className="rw-rule-editor-heading">
                 <div>
-                  <h4>
+                  <h4 id="rw-rule-editor-title">
                     {ruleForm.id ? "Edit amount rule" : "Create amount rule"}
                   </h4>
                   <p>
@@ -1317,12 +1323,13 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                   <select
                     required
                     value={ruleForm.categoryId}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      setSelectedRuleCategoryId(event.target.value);
                       setRuleForm((current) => ({
                         ...current,
                         categoryId: event.target.value,
-                      }))
-                    }
+                      }));
+                    }}
                   >
                     {categories
                       .filter(
@@ -1346,12 +1353,13 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                   Applies to
                   <select
                     value={ruleForm.departmentId}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      if (event.target.value) setSelectedRuleDepartmentId(event.target.value);
                       setRuleForm((current) => ({
                         ...current,
                         departmentId: event.target.value,
-                      }))
-                    }
+                      }));
+                    }}
                   >
                     <option value="">All departments</option>
                     {departments.map((department) => (
@@ -1364,15 +1372,16 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                 <label className="rw-field-label">
                   Minimum amount (₦)
                   <input
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    type="text"
+                    inputMode="numeric"
                     required
-                    value={ruleForm.minAmount}
+                    value={ruleFormAmountFocused === "min" || !ruleForm.minAmount ? ruleForm.minAmount : Number(String(ruleForm.minAmount).replaceAll(",", "")).toLocaleString("en-NG")}
+                    onFocus={() => setRuleFormAmountFocused("min")}
+                    onBlur={() => setRuleFormAmountFocused("")}
                     onChange={(event) =>
                       setRuleForm((current) => ({
                         ...current,
-                        minAmount: event.target.value,
+                        minAmount: event.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"),
                       }))
                     }
                   />
@@ -1380,15 +1389,16 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                 <label className="rw-field-label">
                   Maximum amount (₦)
                   <input
-                    type="number"
-                    min="0"
-                    step="0.01"
+                    type="text"
+                    inputMode="numeric"
                     placeholder="No limit"
-                    value={ruleForm.maxAmount}
+                    value={ruleFormAmountFocused === "max" || !ruleForm.maxAmount ? ruleForm.maxAmount : Number(String(ruleForm.maxAmount).replaceAll(",", "")).toLocaleString("en-NG")}
+                    onFocus={() => setRuleFormAmountFocused("max")}
+                    onBlur={() => setRuleFormAmountFocused("")}
                     onChange={(event) =>
                       setRuleForm((current) => ({
                         ...current,
-                        maxAmount: event.target.value,
+                        maxAmount: event.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"),
                       }))
                     }
                   />
@@ -1430,7 +1440,7 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                         ? current.steps
                         : [
                             {
-                              positionId: positionOptions[0]?.id || "",
+                              roleId: approverRoleOptions[0]?.id || "",
                               scope: "Department",
                             },
                           ],
@@ -1450,32 +1460,32 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                       <span className="rw-stage-number">{index + 1}</span>
                       <select
                         aria-label={`Chain approver ${index + 1}`}
-                        value={step.positionId}
+                        value={step.roleId}
                         onChange={(event) =>
                           setRuleForm((current) => ({
                             ...current,
                             steps: current.steps.map((item, i) =>
                               i === index
-                                ? { ...item, positionId: event.target.value }
+                                ? { ...item, roleId: event.target.value }
                                 : item,
                             ),
                           }))
                         }
                       >
-                        <option value="">Choose a position</option>
-                        {positionOptions
+                        <option value="">Choose a role</option>
+                        {approverRoleOptions
                           .filter(
-                            (position) =>
+                            (role) =>
                               !ruleForm.steps.some(
                                 (item, i) =>
                                   i !== index &&
-                                  String(item.positionId) ===
-                                    String(position.id),
+                                  String(item.roleId) ===
+                                    String(role.id),
                               ),
                           )
-                          .map((position) => (
-                            <option value={position.id} key={position.id}>
-                              {position.title || position.name}
+                          .map((role) => (
+                            <option value={role.id} key={role.id}>
+                              {role.title || role.name}
                             </option>
                           ))}
                       </select>
@@ -1517,11 +1527,11 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                     className="rw-secondary"
                     disabled={
                       ruleForm.steps.length >= 10 ||
-                      !positionOptions.some(
-                        (position) =>
+                      !approverRoleOptions.some(
+                        (role) =>
                           !ruleForm.steps.some(
                             (step) =>
-                              String(step.positionId) === String(position.id),
+                              String(step.roleId) === String(role.id),
                           ),
                       )
                     }
@@ -1531,12 +1541,12 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                         steps: [
                           ...current.steps,
                           {
-                            positionId:
-                              positionOptions.find(
+                            roleId:
+                              approverRoleOptions.find(
                                 (option) =>
                                   !current.steps.some(
                                     (step) =>
-                                      String(step.positionId) ===
+                                      String(step.roleId) ===
                                       String(option.id),
                                   ),
                               )?.id || "",
@@ -1563,10 +1573,10 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                               (item) =>
                                 String(item.departmentId) ===
                                 String(ruleForm.departmentId),
-                            )?.positions?.length || 1
+                            )?.rungs?.length || 1
                           : Math.max(
                               ...hierarchies.map(
-                                (item) => item.positions?.length || 0,
+                                (item) => item.rungs?.length || 0,
                               ),
                               1,
                             ),
@@ -1610,18 +1620,18 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                     Alternate approver
                     <select
                       required
-                      value={ruleForm.fallbackPositionId}
+                      value={ruleForm.fallbackRoleId}
                       onChange={(event) =>
                         setRuleForm((current) => ({
                           ...current,
-                          fallbackPositionId: event.target.value,
+                          fallbackRoleId: event.target.value,
                         }))
                       }
                     >
-                      <option value="">Choose a position</option>
-                      {positionOptions.map((position) => (
-                        <option value={position.id} key={position.id}>
-                          {position.title || position.name}
+                      <option value="">Choose a role</option>
+                      {approverRoleOptions.map((role) => (
+                        <option value={role.id} key={role.id}>
+                          {role.title || role.name}
                         </option>
                       ))}
                     </select>
@@ -1656,26 +1666,6 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                 />{" "}
                 Finance checks the receipt after payment
               </label>
-              <label className="rw-rule-reconciliation rw-rule-limit-toggle">
-                <input
-                  type="checkbox"
-                  checked={ruleForm.useApprovalLimits}
-                  onChange={(event) =>
-                    setRuleForm((current) => ({
-                      ...current,
-                      useApprovalLimits: event.target.checked,
-                    }))
-                  }
-                />
-                <span>
-                  <b>Let approval limits finish a request early</b>
-                  <small>
-                    For NGN requests, an approver whose saved department-ladder
-                    limit covers the amount can complete approval early, even
-                    within a custom chain.
-                  </small>
-                </span>
-              </label>
               <div className="rw-rule-editor-actions">
                 <button
                   type="button"
@@ -1695,367 +1685,216 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                 </button>
               </div>
             </form>
+            </section>
+            </div>
           )}
-        </section>
       </Panel>
     );
   };
 
+  const workflowToolbar = (onAddStage, canAddStage) => (
+    <div className="rw-workflow-toolbar rw-workflow-toolbar-wide">
+      <div className="rw-workflow-controls">
+        <label className="rw-workflow-department">
+          <span>Department</span>
+          <select
+            value={String(selectedDepartmentId)}
+            onChange={(event) => {
+              const department = departments.find(
+                (item) => String(item.id) === event.target.value,
+              );
+              setSelectedDepartmentId(department?.id || "");
+            }}
+            disabled={loading || !departments.length}
+          >
+            <option value="">Choose a department</option>
+            {departments.map((department) => (
+              <option key={department.id} value={String(department.id)}>
+                {department.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="rw-primary rw-pill-action" onClick={onAddStage} disabled={!canAddStage}>+ Add stage</button>
+      </div>
+    </div>
+  );
+
+  const renderLadderPreview = (hierarchy, rungs, ladderActions) => (
+    <Panel className="rw-panel rw-ladder-preview-panel">
+      <header className="rw-ladder-preview-heading">
+        <h3>Live ladder preview</h3>
+        <div className="rw-ladder-heading-actions">
+          <button type="button" className="rw-secondary rw-pill-action" onClick={() => setApprovalLaddersOpen(true)} disabled={!departments.length}>View ladders</button>
+        </div>
+      </header>
+      {rungs.length ? (
+        <ol className="rw-ladder-preview-list" aria-live="polite">
+          {rungs.map((rung, index) => {
+            const role = roleOptions.find((option) => String(option.id) === String(rung.roleId));
+            const roleName = role?.title || role?.name || rung.roleName || rung.role?.name || "Choose an approver";
+            const scope = String(rung.scope || "Department").toLowerCase() === "bank" ? "Bank-wide" : "Department";
+            const limit = index === 0 || rung.approvalLimit == null || rung.approvalLimit === ""
+              ? "No approval limit"
+              : `Up to ${formatNaira(rung.approvalLimit)}`;
+            return (
+              <li className="rw-ladder-preview-step" key={`${hierarchy?.departmentId || "empty"}-${rung.roleId}-${index}`}>
+                <span className="rw-ladder-preview-number">{index + 1}</span>
+                <span className="rw-ladder-preview-copy">
+                  <b>{roleName}</b>
+                  <small>{scope} · {limit}</small>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="rw-empty">Add an approval stage to build this department’s route.</p>
+      )}
+    </Panel>
+  );
+
   const renderApprovalLadder = () => {
     const hierarchy = selectedHierarchy;
-    if (!hierarchy)
-      return (
-        <>
-          <Panel className="rw-panel rw-workflow-ladder">
-            <div className="rw-workflow-toolbar">
-              <div>
-                <h2>Approval ladder</h2>
-                <p>The order a request climbs in a department.</p>
-                <p className="rw-threshold-hint">
-                  Saved ladder changes affect new requests that use the department
-                  ladder. Custom-chain rules keep their own approvers, and
-                  existing requests keep their saved approval route.
-                </p>
-              </div>
-              <div className="rw-workflow-controls">
-                <button
-                  type="button"
-                  className="rw-secondary"
-                  onClick={() => setApprovalLaddersOpen(true)}
-                >
-                  View all ladders
-                </button>
-                <label className="rw-workflow-department">
-                  <select
-                    value={String(selectedDepartmentId)}
-                    onChange={(event) =>
-                      setSelectedDepartmentId(
-                        departments.find(
-                          (item) => String(item.id) === event.target.value,
-                        )?.id || "",
-                      )
-                    }
-                  >
-                    <option value="">Choose a department</option>
-                    {departments.map((department) => (
-                      <option key={department.id} value={String(department.id)}>
-                        {department.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </div>
-            <p className="rw-empty">
-              {loading
-                ? "Loading approval ladder…"
-                : selectedDepartmentId
-                  ? "No approval ladder was returned for this department."
-                  : "Choose a department to view its approval ladder."}
-            </p>
-          </Panel>
-          {renderProcurementRules()}
-          {renderApprovalLadderDrawer()}
-        </>
-      );
-
-    const rungs = ladderFor(hierarchy);
-    const update = (next) =>
+    const rungs = hierarchy ? ladderFor(hierarchy) : [];
+    const isDirty = Boolean(hierarchy && hierarchyEdits[hierarchy.departmentId]);
+    const update = (next) => {
+      if (!hierarchy) return;
       setHierarchyEdits((current) => ({
         ...current,
         [hierarchy.departmentId]: next,
       }));
-    const discard = () =>
+    };
+    const discard = () => {
+      if (!hierarchy) return;
       setHierarchyEdits((current) => {
         const next = { ...current };
         delete next[hierarchy.departmentId];
         return next;
       });
+    };
+    const unusedApprover = approverRoleOptions.find(
+      (option) => !rungs.some((rung) => String(rung.roleId) === String(option.id)),
+    );
+    const saving = Boolean(hierarchy && busyId === `ladder:${hierarchy.departmentId}`);
+
     return (
       <>
-        <Panel className="rw-panel rw-workflow-ladder">
-          <div className="rw-workflow-toolbar">
-            <div>
-              <h2>Approval ladder</h2>
-              <p>The order a request climbs in a department.</p>
-              <p className="rw-threshold-hint">
-                Saved ladder changes affect new requests that use the department
-                ladder. Custom-chain rules keep their own approvers, and
-                existing requests keep their saved approval route. A rung limit
-                is the most an approver can approve without sending the request
-                higher; the first rung has no limit, and limits must stay level
-                or increase up the ladder.
+        {workflowToolbar(
+          () => update([...rungs, { roleId: unusedApprover?.id || "", scope: "Department", approvalLimit: "" }]),
+          Boolean(hierarchy && unusedApprover),
+        )}
+        <div className="rw-workflow-editor-layout">
+          <Panel className="rw-panel rw-workflow-ladder">
+            {!hierarchy ? (
+              <p className="rw-empty" role="status">
+                {loading
+                  ? "Loading approval ladder…"
+                  : selectedDepartmentId
+                    ? "No approval ladder was returned for this department."
+                    : "Choose a department to configure its approval ladder."}
               </p>
-            </div>
-            <div className="rw-workflow-controls">
-              <button
-                type="button"
-                className="rw-secondary"
-                onClick={() => setApprovalLaddersOpen(true)}
-              >
-                View all ladders
-              </button>
-              <label className="rw-workflow-department">
-                <select
-                  value={String(selectedDepartmentId)}
-                  onChange={(event) =>
-                    setSelectedDepartmentId(
-                      departments.find(
-                        (item) => String(item.id) === event.target.value,
-                      )?.id || "",
-                    )
-                  }
-                >
-                  <option value="">Choose a department</option>
-                  {departments.map((department) => (
-                    <option key={department.id} value={String(department.id)}>
-                      {department.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </div>
-          <div className="rw-ladder-list">
-            {rungs.map((rung, index) => (
-              <div
-                className="rw-ladder-row"
-                key={hierarchy.departmentId + "-" + index}
-              >
-                <span className="rw-stage-number">{index + 1}</span>
-                <select
-                  aria-label={"Approver position " + (index + 1)}
-                  value={rung.positionId}
-                  onChange={(event) =>
-                    update(
-                      rungs.map((item, i) =>
-                        i === index
-                          ? { ...item, positionId: event.target.value }
-                          : item,
-                      ),
-                    )
-                  }
-                >
-                  {positionOptions.map((position) => (
-                    <option
-                      key={position.id}
-                      value={position.id}
-                      disabled={
-                        String(rung.positionId) !== String(position.id) &&
-                        rungs.some(
-                          (item, i) =>
-                            i !== index &&
-                            String(item.positionId) === String(position.id),
-                        )
-                      }
-                    >
-                      {position.title || position.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label={"Scope for stage " + (index + 1)}
-                  value={rung.scope || "Department"}
-                  onChange={(event) =>
-                    update(
-                      rungs.map((item, i) =>
-                        i === index
-                          ? { ...item, scope: event.target.value }
-                          : item,
-                      ),
-                    )
-                  }
-                >
-                  <option value="Department">Department</option>
-                  <option value="Bank">Bank-wide</option>
-                </select>
-                <label className="rw-ladder-limit">
-                  <span>{index === 0 ? "No limit at start" : "Approval limit (₦)"}</span>
-                  <input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    inputMode="decimal"
-                    aria-label={`Approval limit for stage ${index + 1}`}
-                    placeholder={index === 0 ? "Not available" : "No limit"}
-                    value={rung.approvalLimit ?? ""}
-                    disabled={index === 0}
-                    onChange={(event) =>
-                      update(
-                        rungs.map((item, i) =>
-                          i === index
-                            ? { ...item, approvalLimit: event.target.value }
-                            : item,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-                <div className="rw-ladder-actions">
-                  <button
-                    type="button"
-                    aria-label="Move earlier"
-                    disabled={index === 0}
-                    onClick={() => {
-                      const next = [...rungs];
-                      [next[index - 1], next[index]] = [
-                        next[index],
-                        next[index - 1],
-                      ];
-                      update(next);
-                    }}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Move later"
-                    disabled={index === rungs.length - 1}
-                    onClick={() => {
-                      const next = [...rungs];
-                      [next[index + 1], next[index]] = [
-                        next[index],
-                        next[index + 1],
-                      ];
-                      update(next);
-                    }}
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Remove position"
-                    onClick={() => update(rungs.filter((_, i) => i !== index))}
-                  >
-                    ×
-                  </button>
+            ) : (
+              <>
+                <div className="rw-ladder-column-head" aria-hidden="true">
+                  <span>Stage</span><span>Approver role</span><span>Scope</span><span>Approval limit</span><span>Reorder</span>
                 </div>
-              </div>
-            ))}
-          </div>
-          <div className="rw-ladder-footer">
-            <button
-              type="button"
-              className="rw-secondary"
-              disabled={
-                !positionOptions.some(
-                  (item) =>
-                    !rungs.some(
-                      (rung) => String(rung.positionId) === String(item.id),
-                    ),
-                )
-              }
-              onClick={() =>
-                update([
-                  ...rungs,
-                  {
-                    positionId:
-                      positionOptions.find(
-                        (item) =>
-                          !rungs.some(
-                            (rung) =>
-                              String(rung.positionId) === String(item.id),
-                          ),
-                      )?.id || "",
-                    scope: "Department",
-                    approvalLimit: "",
-                  },
-                ])
-              }
-            >
-              + Add stage
-            </button>
-            <div>
-              <button
-                type="button"
-                className="rw-secondary"
-                disabled={
-                  !hierarchyEdits[hierarchy.departmentId] ||
-                  busyId === "ladder:" + hierarchy.departmentId
-                }
-                onClick={discard}
-              >
-                Cancel changes
-              </button>
-              <button
-                type="button"
-                className="rw-primary"
-                onClick={() => saveLadder(hierarchy)}
-                disabled={
-                  busyId === "ladder:" + hierarchy.departmentId ||
-                  !rungs.length ||
-                  rungs.some((item) => !item.positionId)
-                }
-              >
-                {busyId === "ladder:" + hierarchy.departmentId
-                  ? "Saving…"
-                  : "Save ladder"}
-              </button>
-            </div>
-          </div>
-        </Panel>
+                <div className="rw-ladder-list">
+                  {rungs.map((rung, index) => (
+                    <div className="rw-ladder-row" key={`${hierarchy.departmentId}-${index}`}>
+                      <span className="rw-stage-number">{index + 1}</span>
+                      <label className="rw-ladder-field">
+                        <span>Approver role</span>
+                        <select
+                          aria-label={`Approver role at stage ${index + 1}`}
+                          value={rung.roleId}
+                          onChange={(event) => update(rungs.map((item, i) => i === index ? { ...item, roleId: event.target.value } : item))}
+                        >
+                          {(index === 0 && employeeRoleOption ? [employeeRoleOption, ...approverRoleOptions] : approverRoleOptions).map((role) => (
+                            <option
+                              key={role.id}
+                              value={role.id}
+                              disabled={String(rung.roleId) !== String(role.id) && rungs.some((item, i) => i !== index && String(item.roleId) === String(role.id))}
+                            >
+                              {role.title || role.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="rw-ladder-field">
+                        <span>Scope</span>
+                        <select
+                          aria-label={`Scope for approval stage ${index + 1}`}
+                          value={String(rung.scope || "Department").toLowerCase() === "bank" ? "Bank" : "Department"}
+                          onChange={(event) => update(rungs.map((item, i) => i === index ? { ...item, scope: event.target.value } : item))}
+                        >
+                          <option value="Department">This department</option>
+                          <option value="Bank">Anywhere in the bank</option>
+                        </select>
+                      </label>
+                      <label className="rw-ladder-limit">
+                        <span>{index === 0 ? "No limit at start" : "Approval limit (₦)"}</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={`Approval limit for stage ${index + 1}`}
+                          placeholder={index === 0 ? "No limit" : "No limit"}
+                          value={approvalLimitFocused === String(index) ? String(rung.approvalLimit ?? "") : formatAmount(rung.approvalLimit ?? "")}
+                          onFocus={() => setApprovalLimitFocused(String(index))}
+                          onBlur={() => setApprovalLimitFocused("")}
+                          disabled={index === 0}
+                          onChange={(event) => update(rungs.map((item, i) => i === index ? { ...item, approvalLimit: cleanAmount(event.target.value) } : item))}
+                        />
+                      </label>
+                      <div className="rw-ladder-actions" aria-label={`Reorder stage ${index + 1}`}>
+                        <button
+                          type="button"
+                          aria-label={`Move stage ${index + 1} earlier`}
+                          title="Move earlier"
+                          disabled={index === 0}
+                          onClick={() => { const next = [...rungs]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; update(next); }}
+                        >↑</button>
+                        <button
+                          type="button"
+                          aria-label={`Move stage ${index + 1} later`}
+                          title="Move later"
+                          disabled={index === rungs.length - 1}
+                          onClick={() => { const next = [...rungs]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; update(next); }}
+                        >↓</button>
+                        <button
+                          type="button"
+                          aria-label={`Remove stage ${index + 1}`}
+                          title="Remove stage"
+                          onClick={() => update(rungs.filter((_, i) => i !== index))}
+                        >×</button>
+                      </div>
+                    </div>
+                  ))}
+                  {!rungs.length && <p className="rw-empty">This department has no approval stages yet. Add a stage to start its ladder.</p>}
+                </div>
+                <footer className="rw-ladder-footer">
+                  <div>
+                    <button type="button" className="rw-secondary rw-pill-action" disabled={!isDirty || saving} onClick={discard}>Discard changes</button>
+                    <button
+                      type="button"
+                      className="rw-primary rw-pill-action"
+                      onClick={() => saveLadder(hierarchy)}
+                      disabled={!isDirty || saving || !rungs.length || rungs.some((item) => !item.roleId)}
+                    >
+                      {saving ? "Saving…" : "Save changes"}
+                    </button>
+                  </div>
+                </footer>
+              </>
+            )}
+          </Panel>
+          {renderLadderPreview(hierarchy, rungs)}
+        </div>
         {renderProcurementRules()}
         {renderApprovalLadderDrawer()}
       </>
     );
   };
-
-  async function savePosition(position) {
-    const id = position.positionId;
-    const edit = positionEdits[id] || position;
-    const role = roles.find(
-      (item) =>
-        item.name?.toLowerCase() ===
-        String(position.suggestedRole || "").toLowerCase(),
-    );
-    if (!role?.id) {
-      setErrors((current) => [
-        ...current,
-        `Could not find the role mapped to ${position.position}.`,
-      ]);
-      return;
-    }
-    setSavingPosition(id);
-    setNotice("");
-    try {
-      const updated = await managementApi.updatePositionApprovalSettings(id, {
-        roleId: role.id,
-        canBeBypassed: Boolean(edit.canBeBypassed),
-        requiresPasskey: Boolean(edit.requiresPasskey),
-      });
-      if (updated?.id) {
-        setNotice("Sent to the Super Admin for approval.");
-        return;
-      }
-      setHierarchies((current) =>
-        current.map((hierarchy) => ({
-          ...hierarchy,
-          positions: (hierarchy.positions || []).map((item) =>
-            item.positionId === id
-              ? {
-                  ...item,
-                  canBeBypassed: edit.canBeBypassed,
-                  requiresPasskey: edit.requiresPasskey,
-                }
-              : item,
-          ),
-        })),
-      );
-      setPositionEdits((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
-      setNotice(`${position.position} approval security settings saved.`);
-    } catch (requestError) {
-      setErrors((current) => [
-        ...current,
-        requestError.message || "Could not update position security.",
-      ]);
-    } finally {
-      setSavingPosition("");
-    }
-  }
 
   function editCategory(category) {
     setCategoryEditingId(String(category.id));
@@ -2064,7 +1903,6 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
       [category.id]: {
         name: category.name,
         description: category.description || "",
-        purchasedBy: category.purchasedBy || "Requester",
       },
     }));
   }
@@ -2077,7 +1915,6 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
       const updated = await managementApi.updateRequestCategory(category.id, {
         name: edit.name,
         description: edit.description || "",
-        purchasedBy: edit.purchasedBy || "Requester",
       });
       if (updated?.kind || updated?.status === 202) {
         setCategoryEditingId("");
@@ -2118,10 +1955,31 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
     setBusyId(`role:${role.id}`);
     setNotice("");
     try {
-      const result = await managementApi.updateRolePermissions(role.id, {
-        permissions,
-        reason: "Updated from Roles & workflow",
-      });
+      const update = (acknowledgeWarnings = false) => passkeyApi.runProtectedAction(
+        "ChangeRoleAccess",
+        role.id,
+        (confirmation) => managementApi.updateRolePermissions(role.id, {
+          permissions,
+          reason: "Updated from Roles & workflow",
+          acknowledgeWarnings,
+        }, confirmation),
+      );
+      let result;
+      try {
+        result = await update();
+      } catch (requestError) {
+        if (requestError.code !== "RoleAccessWarning") throw requestError;
+        const details = requestError.details || {};
+        const changes = (details.changes || []).join(", ");
+        const accepted = await confirm({
+          title: `Change access for ${details.holders || "existing"} people?`,
+          message: `${details.departments ?? "Several"} department${details.departments === 1 ? "" : "s"} will be affected${changes ? ` (${changes})` : ""}. Their Finance or HR access will change together. Continue only if this is intended.`,
+          submitLabel: "Apply access change",
+          intent: "danger",
+        });
+        if (!accepted) return;
+        result = await update(true);
+      }
       if (result?.kind || result?.status === 202) {
         setNotice(
           "Role permission change sent to the Super Admin for approval.",
@@ -2153,7 +2011,7 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
     const reason = await prompt({
       title: `Delete ${role.name}?`,
       message:
-        "This role can be deleted only when nobody holds it and no approval position uses it. The reason is saved in the audit log.",
+        "This role can be deleted only when nobody holds it and no approval role uses it. The reason is saved in the audit log.",
       label: "Reason for deletion",
       placeholder: "Why is this role being removed?",
       minLength: 3,
@@ -2210,7 +2068,11 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
     setErrors([]);
     setNotice("");
     try {
-      const result = await managementApi.createRole(payload);
+      const result = await passkeyApi.runProtectedAction(
+        "ChangeRoleAccess",
+        "00000000-0000-0000-0000-000000000000",
+        (confirmation) => managementApi.createRole(payload, confirmation),
+      );
       if (result?.kind || result?.status === 202)
         setNotice("Role creation sent to the Super Admin for approval.");
       else {
@@ -2323,8 +2185,8 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
   function ladderFor(hierarchy) {
     return (
       hierarchyEdits[hierarchy.departmentId] ??
-      (hierarchy.positions || []).map((item) => ({
-        positionId: item.positionId,
+      (hierarchy.rungs || []).map((item) => ({
+        roleId: item.roleId,
         scope: item.scope || "Department",
         approvalLimit: item.approvalLimit ?? "",
       }))
@@ -2332,19 +2194,19 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
   }
 
   async function saveLadder(hierarchy) {
-    const rungs = ladderFor(hierarchy);
+    const ladderRungs = ladderFor(hierarchy);
     setBusyId(`ladder:${hierarchy.departmentId}`);
     setNotice("");
     try {
       const result = await managementApi.updateDepartmentApprovalHierarchy(
         hierarchy.departmentId,
         {
-          rungs: rungs.map((rung) => {
+          rungs: ladderRungs.map((rung) => {
             const amount = rung.approvalLimit === "" || rung.approvalLimit == null
               ? null
               : Number(rung.approvalLimit);
             return {
-              positionId: rung.positionId,
+              roleId: rung.roleId,
               scope: rung.scope || "Department",
               ...(amount == null
                 ? { removeApprovalLimit: true }
@@ -2359,11 +2221,11 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
         );
         return;
       }
-      const positions = result.positions || [];
+      const rungs = result.rungs || [];
       setHierarchies((current) =>
         current.map((item) =>
           item.departmentId === hierarchy.departmentId
-            ? { ...item, ...result, positions }
+            ? { ...item, ...result, rungs }
             : item,
         ),
       );
@@ -2507,15 +2369,70 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
     }
   }
 
+  async function archiveEmptyDepartment(department) {
+    await managementApi.deleteDepartment(department.id);
+    setDepartments((current) =>
+      current.filter((item) => String(item.id) !== String(department.id)),
+    );
+    if (String(selectedDepartmentId) === String(department.id))
+      setSelectedDepartmentId(
+        departments.find((item) => String(item.id) !== String(department.id))?.id || "",
+      );
+    setHierarchies((current) =>
+      current.filter((item) => String(item.departmentId) !== String(department.id)),
+    );
+    setHierarchyEdits((current) => {
+      const next = { ...current };
+      delete next[department.id];
+      return next;
+    });
+  }
+
+  async function loadDepartmentPeople(departmentId) {
+    const pageSize = 100;
+    const people = [];
+    let page = 1;
+    let totalCount = Infinity;
+    while (people.length < totalCount) {
+      const response = await managementApi.listUsers({ departmentId, page, pageSize });
+      const pageItems = apiItems(response);
+      people.push(...pageItems);
+      totalCount = Number(response?.totalCount ?? people.length);
+      if (!pageItems.length) break;
+      page += 1;
+    }
+    return people.filter((person) => String(person.status || "").toLowerCase() !== "deactivated");
+  }
+
   async function deleteDepartment(department) {
+    setNotice("");
+    setErrors([]);
     const peopleCount = getDepartmentPeopleCount(department);
-    if (peopleCount > 0) {
-      setNotice("");
-      setErrors([
-        `${department.name} still has ${peopleCount} ${peopleCount === 1 ? "person" : "people"} assigned. Move them to another department or deactivate them first.`,
-      ]);
+    if (isSystemAdminDepartment(department)) {
+      setErrors(["Admin is the system department for the Super Admin account and can’t be deleted."]);
       return;
     }
+    if (peopleCount > 0) {
+      setDepartmentBusy(true);
+      try {
+        const people = await loadDepartmentPeople(department.id);
+        if (people.length) {
+          const destination = departments.find((item) => String(item.id) !== String(department.id) && !isSystemAdminDepartment(item));
+          setDepartmentMoveRequest({
+            department,
+            people,
+            destinationId: "",
+          });
+          return;
+        }
+      } catch (error) {
+        setErrors([userFacingErrorMessage(error, "Could not load the people in this department.")]);
+        return;
+      } finally {
+        setDepartmentBusy(false);
+      }
+    }
+
     const confirmed = await confirm({
       title: `Delete ${department.name}?`,
       message:
@@ -2525,66 +2442,159 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
     });
     if (!confirmed) return;
     setDepartmentBusy(true);
+    try {
+      await archiveEmptyDepartment(department);
+      setNotice(`${department.name} department deleted from the active department list.`);
+    } catch (error) {
+      if (error?.code === "DepartmentHasPeople") {
+        try {
+          const people = await loadDepartmentPeople(department.id);
+          if (people.length) {
+            setDepartmentMoveRequest({ department, people, destinationId: "" });
+            return;
+          }
+        } catch {
+          // Keep the original delete error visible if the refreshed membership cannot be loaded.
+        }
+      }
+      setErrors([userFacingErrorMessage(error, "Could not delete this department.")]);
+    } finally {
+      setDepartmentBusy(false);
+    }
+  }
+
+  async function movePeopleAndDeleteDepartment(event) {
+    event.preventDefault();
+    if (!departmentMoveRequest || !departmentMoveRequest.destinationId || departmentMoveBusy) return;
+    const { department, people, destinationId } = departmentMoveRequest;
+    const destination = departments.find((item) => String(item.id) === String(destinationId));
+    if (!destination || String(destination.id) === String(department.id) || isSystemAdminDepartment(destination)) return;
+    setDepartmentMoveBusy(true);
     setErrors([]);
     setNotice("");
     try {
-      await managementApi.deleteDepartment(department.id);
-      setDepartments((current) =>
-        current.filter((item) => item.id !== department.id),
-      );
-      if (selectedDepartmentId === department.id)
-        setSelectedDepartmentId(
-          departments.find((item) => item.id !== department.id)?.id || "",
+      const failedMoves = [];
+      for (const person of people) {
+        try {
+          const profile = await managementApi.getUser(person.id);
+          await managementApi.updateUser(person.id, {
+            fullName: profile.fullName,
+            departmentId: destination.id,
+            reportsToId: profile.reportsToId || null,
+          });
+        } catch (error) {
+          failedMoves.push(`${person.fullName || person.email}: ${error.message || "could not move"}`);
+        }
+      }
+      const remainingPeople = await loadDepartmentPeople(department.id);
+      if (remainingPeople.length) {
+        setDepartmentMoveRequest({ ...departmentMoveRequest, people: remainingPeople });
+        throw new Error(
+          failedMoves.length
+            ? `Some people could not be moved: ${failedMoves.join("; ")}. The department was kept so you can retry.`
+            : `${remainingPeople.length} people still belong to ${department.name}. The department was kept so you can retry.`,
         );
-      setHierarchies((current) =>
-        current.filter((item) => item.departmentId !== department.id),
-      );
-      setHierarchyEdits((current) => {
-        const next = { ...current };
-        delete next[department.id];
-        return next;
-      });
-      setNotice(
-        `${department.name} department deleted from the active department list.`,
-      );
+      }
+      await archiveEmptyDepartment(department);
+      setUsers((current) => current.map((person) =>
+        people.some((moved) => String(moved.id) === String(person.id))
+          ? { ...person, department: destination.name, departmentName: destination.name }
+          : person,
+      ));
+      setDepartmentMoveRequest(null);
+      setNotice(`Moved ${people.length} ${people.length === 1 ? "person" : "people"} to ${destination.name} and deleted ${department.name}.`);
     } catch (error) {
-      setErrors([error.message || "Could not delete this department."]);
+      setErrors([error.message || "Could not move everyone and delete this department."]);
     } finally {
-      setDepartmentBusy(false);
+      setDepartmentMoveBusy(false);
     }
   }
 
   return (
     <div className="rw-page">
       {dialog}
+      <FeedbackToast message={errors.join(" ")} type="error" onClose={() => setErrors([])} />
+      <FeedbackToast message={notice} type="success" onClose={() => setNotice("")} />
+      {departmentMoveRequest && scope === "superadmin" && (
+        <div
+          className="rw-department-move-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !departmentMoveBusy)
+              setDepartmentMoveRequest(null);
+          }}
+        >
+          <form
+            ref={departmentMoveDialogRef}
+            tabIndex={-1}
+            className="rw-department-move-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rw-department-move-title"
+            onSubmit={movePeopleAndDeleteDepartment}
+          >
+            <header className="rw-department-move-heading">
+              <div>
+                <span>DEPARTMENT CLEANUP</span>
+                <h2 id="rw-department-move-title">Move people before deleting</h2>
+              </div>
+              <button
+                type="button"
+                className="rw-department-drawer-close"
+                aria-label="Close move people dialog"
+                disabled={departmentMoveBusy}
+                onClick={() => setDepartmentMoveRequest(null)}
+              >×</button>
+            </header>
+            <p className="rw-department-move-copy">
+              <b>{departmentMoveRequest.department.name}</b> can’t be deleted while {departmentMoveRequest.people.length} {departmentMoveRequest.people.length === 1 ? "person is" : "people are"} assigned to it. Choose another department for everyone; it will be deleted after the move succeeds.
+            </p>
+            {departments.some((item) => String(item.id) !== String(departmentMoveRequest.department.id) && !isSystemAdminDepartment(item)) ? (
+              <>
+                <label className="rw-field-label">
+                  Move everyone to
+                  <select
+                    required
+                    value={departmentMoveRequest.destinationId}
+                    onChange={(event) => setDepartmentMoveRequest((current) => ({ ...current, destinationId: event.target.value }))}
+                    disabled={departmentMoveBusy}
+                  >
+                    <option value="" disabled>Choose a department</option>
+                    {departments.filter((item) => String(item.id) !== String(departmentMoveRequest.department.id) && !isSystemAdminDepartment(item)).map((item) => (
+                      <option key={item.id} value={String(item.id)}>{item.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <div className="rw-department-move-people" aria-label="People to move">
+                  {departmentMoveRequest.people.map((person) => (
+                    <div key={person.id}>
+                      <b>{person.fullName || "Team member"}</b>
+                      <small>{person.email || person.status || "Account"}</small>
+                    </div>
+                  ))}
+                </div>
+                <footer className="rw-department-move-actions">
+                  <button type="button" className="rw-secondary" disabled={departmentMoveBusy} onClick={() => setDepartmentMoveRequest(null)}>Cancel</button>
+                  <button type="submit" className="rw-primary" disabled={departmentMoveBusy || !departmentMoveRequest.destinationId}>
+                    {departmentMoveBusy ? "Moving people…" : "Move people & delete department"}
+                  </button>
+                </footer>
+              </>
+            ) : (
+              <div className="rw-department-move-empty">
+                <p>Create another department first so these people have somewhere to move.</p>
+                <div className="rw-department-move-actions">
+                  <button type="button" className="rw-secondary" onClick={() => setDepartmentMoveRequest(null)}>Cancel</button>
+                  <button type="button" className="rw-primary" onClick={() => { setDepartmentMoveRequest(null); setDepartmentError(""); setDepartmentRestoreTarget(null); setDepartmentFormOpen(true); }}>Create department</button>
+                </div>
+              </div>
+            )}
+          </form>
+        </div>
+      )}
       <PageHeader
         title="Roles"
         description="Set up departments, role access, workflow, delegation and security."
       />
-      {errors.length > 0 && (
-        <div
-          role="alert"
-          style={{
-            margin: "0 0 14px",
-            padding: "11px 14px",
-            borderRadius: 12,
-            background: "var(--error-bg)",
-            color: "var(--error-text)",
-            fontSize: 12,
-          }}
-        >
-          {errors.map((error) => (
-            <p key={error} style={{ margin: 0 }}>
-              {error}
-            </p>
-          ))}
-        </div>
-      )}
-      {notice && (
-        <p role="status" style={{ color: "var(--status-ok-fg)", fontSize: 12 }}>
-          {notice}
-        </p>
-      )}
       {!isApiConfigured() && (
         <Panel>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
@@ -2613,7 +2623,7 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
       <div
         role="tabpanel"
         className={
-          ["Workflow", "Delegation", "Security"].includes(activeTab)
+          ["Workflow", "Delegation"].includes(activeTab)
             ? "rw-tab-content rw-workflow-content"
             : "rw-tab-content"
         }
@@ -2667,13 +2677,14 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                           onClick={() => setSelectedDepartmentId(department.id)}
                         >
                           <span className="rw-department-name">
-                            {department.name}
+                            <span className="rw-department-name-text">{department.name}</span>
+                            {isSystemAdminDepartment(department) && <small className="rw-department-system-label">System</small>}
                           </span>
                           <span className="rw-department-count">
                             {count} {count === 1 ? "person" : "people"}
                           </span>
                         </button>
-                        {scope === "superadmin" && (
+                        {scope === "superadmin" && !isSystemAdminDepartment(department) && (
                           <button
                             type="button"
                             className="rw-delete-department"
@@ -2705,8 +2716,8 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                     <div>
                       <h2>{selectedDepartment.name}</h2>
                       <p>
-                        {summaryPeople.length}{" "}
-                        {summaryPeople.length === 1 ? "person" : "people"}
+                        {summaryPeople.length} {summaryPeople.length === 1 ? "person" : "people"}
+                        {isSystemAdminDepartment(selectedDepartment) ? " · System department for the Super Admin account" : ""}
                       </p>
                     </div>
                     <div className="rw-detail-actions">
@@ -2752,13 +2763,13 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
                                 <b>{person.fullName}</b>
                                 <small>
                                   {person.email ||
-                                    person.position ||
+                                    person.role ||
                                     "Team member"}
                                 </small>
                               </span>
                             </div>
                             <span className="rw-member-role">
-                              {person.position ||
+                              {person.role ||
                                 (Array.isArray(person.roles)
                                   ? person.roles.join(", ")
                                   : person.role) ||
@@ -2871,10 +2882,10 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
             )}
           </div>
         )}
-        {activeTab === "Permissions" &&
-          (scope === "superadmin" ? (
+        {activeTab === "Permissions" && (scope === "superadmin" || (isPeopleOperationsDepartment(currentUser?.department || currentUser?.departmentName) && /head of department/i.test(currentUser?.role || currentUser?.roleName || "")) ? (
+          <>
             <PermissionsMatrixPreview
-              roles={roles}
+              roles={rolesForPermissionsDepartment}
               permissions={permissions}
               roleEdits={roleEdits}
               setRoleEdits={setRoleEdits}
@@ -2884,14 +2895,19 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
               setNewRolePermissions={setNewRolePermissions}
               onCreateRole={createRole}
               onDeleteRole={scope === "superadmin" ? deleteRole : undefined}
-              loading={loading}
+              loading={loading || !permissionsDepartmentId}
+              departmentPicker={permissionsDepartmentPicker}
+              departmentSelected={Boolean(permissionsDepartmentId)}
+              canConfigureElevatedPermissions={scope === "superadmin"}
             />
+          </>
           ) : (
             <>
+              <div className="rw-admin-permission-picker">{permissionsDepartmentPicker}</div>
               {section(
                 "Roles",
-                "Edit the permission set for each role. The API applies permission and approval rules.",
-                roles,
+                "Edit a role used in this department. Permission changes apply everywhere that role is used.",
+                rolesForPermissionsDepartment,
                 (role) => {
                   const current =
                     roleEdits[role.id] ??
@@ -3113,16 +3129,6 @@ function RolesPage({ scope = "superadmin", onNavigate, onInvite }) {
             loading={loading}
             delegationError={delegationError}
             setDelegationError={setDelegationError}
-          />
-        )}
-        {activeTab === "Security" && (
-          <SecurityTab
-            loading={loading}
-            positions={positions}
-            positionEdits={positionEdits}
-            setPositionEdits={setPositionEdits}
-            savePosition={savePosition}
-            savingPosition={savingPosition}
           />
         )}
       </div>

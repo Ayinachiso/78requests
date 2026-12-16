@@ -1,0 +1,58 @@
+.superadmin-findings-page { display:grid;gap:15px;min-width:0; }
+.superadmin-findings-page .procurement-page-title { margin-bottom:0; }
+.superadmin-findings-shell { padding:0!important;overflow:hidden; }
+.superadmin-findings-message { margin:0;padding:12px 15px;border:1px solid rgba(30,143,120,.2);border-radius:16px;background:var(--mint-soft);color:var(--teal);font:500 12px/1.5 Inter,sans-serif; }
+.superadmin-findings-message.is-error { border-color:color-mix(in srgb,var(--error-text) 22%,transparent);background:var(--error-bg);color:var(--error-text); }
+.superadmin-findings-toolbar { display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line-soft);background:var(--surface-muted); }
+.superadmin-findings-toolbar>small { color:var(--muted);font:500 11px Inter,sans-serif;white-space:nowrap; }
+.superadmin-findings-tabs { display:flex;gap:7px;flex-wrap:wrap; }
+.superadmin-findings-tabs button { display:inline-flex;align-items:center;gap:8px; }
+.superadmin-findings-tabs button span { min-width:20px;height:20px;display:inline-grid;place-items:center;border-radius:999px;background:var(--surface-muted);font-size:10px; }
+.superadmin-findings-tabs button[aria-pressed="true"] span { background:rgba(255,255,255,.2); }
+.superadmin-findings-columns { display:grid;grid-template-columns:minmax(280px,.82fr) minmax(0,1.18fr);min-height:460px; }
+.superadmin-findings-list { min-width:0;padding:8px 17px 14px;border-right:1px solid var(--line-soft); }
+.superadmin-finding-row { display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:7px 10px;width:100%;padding:14px 8px;border:0;border-bottom:1px solid var(--line-soft);border-radius:14px;background:transparent;color:var(--ink);text-align:left;cursor:pointer; }
+.superadmin-finding-row:hover,.superadmin-finding-row:focus-visible { background:var(--surface-muted); }
+.superadmin-finding-row.is-selected { background:var(--mint-soft); }
+.superadmin-finding-row>b { min-width:0;overflow:hidden;font:650 12px/1.4 Inter,sans-serif;text-overflow:ellipsis;white-space:nowrap; }
+.superadmin-finding-severity { display:inline-flex;justify-self:start;align-items:center;gap:5px;min-height:23px;padding:0 8px;border-radius:999px;background:var(--mint-soft);color:var(--teal);font:650 9px Inter,sans-serif;white-space:nowrap; }
+.superadmin-finding-severity i { width:6px;height:6px;border-radius:50%;background:currentColor; }
+.superadmin-finding-severity.is-high { background:var(--status-danger-bg,var(--error-bg));color:var(--error-text); }
+.superadmin-finding-severity.is-medium { background:var(--status-warn-bg);color:var(--status-warn-fg); }
+.superadmin-finding-row>.superadmin-finding-severity { grid-column:1/-1; }
+.superadmin-finding-subject,.superadmin-finding-row>small { min-width:0;overflow:hidden;color:var(--muted);font:450 10px/1.45 Inter,sans-serif;text-overflow:ellipsis;white-space:nowrap; }
+.superadmin-finding-summary { grid-column:1/-1;display:-webkit-box;overflow:hidden;color:var(--muted);font:400 10px/1.5 Inter,sans-serif;-webkit-box-orient:vertical;-webkit-line-clamp:2; }
+.superadmin-finding-detail { display:grid;align-content:start;gap:16px;min-width:0;padding:22px; }
+.superadmin-finding-detail-top { display:flex;justify-content:space-between;align-items:flex-start;gap:12px; }
+.superadmin-finding-detail-top h2 { margin:9px 0 0;color:var(--ink);font:700 19px/1.3 Sora,Inter,sans-serif;letter-spacing:-.035em;overflow-wrap:anywhere; }
+.superadmin-finding-about { margin:0;padding:11px 13px;border-radius:15px;background:var(--mint-soft);color:var(--teal);font:550 11px/1.5 Inter,sans-serif; }
+.superadmin-finding-description { display:grid;gap:7px; }
+.superadmin-finding-description>span,.superadmin-finding-replies h3 { margin:0;color:var(--muted);font:650 10px Inter,sans-serif; }
+.superadmin-finding-description>p { margin:0;color:var(--ink);font:400 12px/1.65 Inter,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere; }
+.superadmin-finding-replies { display:grid;gap:8px; }
+.superadmin-finding-replies h3 { font:700 12px Sora,Inter,sans-serif;color:var(--ink); }
+.superadmin-finding-replies article { padding:11px 12px;border:1px solid var(--line-soft);border-radius:15px;background:var(--surface); }
+.superadmin-finding-replies article>b { color:var(--muted);font:600 10px/1.5 Inter,sans-serif; }
+.superadmin-finding-replies article>p { margin:5px 0 0;color:var(--ink);font:400 11px/1.55 Inter,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere; }
+.superadmin-finding-reply-empty { margin:0;color:var(--muted);font:400 11px/1.5 Inter,sans-serif; }
+.superadmin-finding-reply-form { display:grid;justify-items:stretch;gap:10px;padding-top:14px;border-top:1px solid var(--line-soft); }
+.superadmin-finding-reply-form>button { justify-self:end; }
+.superadmin-findings-empty { display:grid;justify-items:center;align-content:center;gap:8px;min-height:120px;padding:24px 15px;color:var(--muted);text-align:center; }
+.superadmin-findings-empty>span { width:39px;height:39px;display:grid;place-items:center;border-radius:50%;background:var(--mint);color:var(--teal);font-size:18px; }
+.superadmin-findings-empty>b { color:var(--ink);font:700 13px Sora,Inter,sans-serif; }
+.superadmin-findings-empty>p,.superadmin-findings-empty[role="status"] { max-width:300px;margin:0;color:var(--muted);font:400 11px/1.5 Inter,sans-serif; }
+.superadmin-findings-prompt { min-height:400px; }
+.superadmin-findings-page button:focus-visible { outline:3px solid var(--teal);outline-offset:2px; }
+@media(max-width:760px) {
+  .superadmin-findings-columns { grid-template-columns:minmax(0,1fr); }
+  .superadmin-findings-list { max-height:290px;overflow-y:auto;border-right:0;border-bottom:1px solid var(--line-soft); }
+  .superadmin-finding-detail { min-height:260px;padding:17px; }
+  .superadmin-findings-prompt { min-height:180px; }
+}
+@media(max-width:480px) {
+  .superadmin-findings-toolbar { align-items:flex-start;flex-direction:column;padding:13px; }
+  .superadmin-findings-tabs { width:100%; }
+  .superadmin-findings-tabs button { flex:1;justify-content:center;padding:0 10px!important;font-size:11px!important; }
+  .superadmin-finding-row { padding:12px 5px; }
+  .superadmin-finding-detail-top { flex-direction:column; }
+}

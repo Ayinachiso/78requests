@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react'
 import { managementApi } from '../../services/managementApi.js'
+import { passkeyApi } from '../../services/passkeyApi.js'
 import Icon from '../../components/Icon.jsx'
+import InlineErrorPopup from '../../components/InlineErrorPopup.jsx'
 import { userFacingErrorMessage } from '../../services/apiClient.js'
 import { useDialogAccessibility } from '../../components/useDialogAccessibility.js'
 import '../../styles/invitation-dialogs.css'
 
-function BulkInviteDialog({ onClose, onComplete }) {
+function BulkInviteDialog({ onClose, onComplete, scope = 'superadmin' }) {
   const inputRef = useRef(null)
   const [file, setFile] = useState(null)
   const [rows, setRows] = useState([])
@@ -37,7 +39,9 @@ function BulkInviteDialog({ onClose, onComplete }) {
     if (!file) { setError('Choose a CSV file first.'); return }
     setBusy(true); setError('')
     try {
-      const result = await managementApi.bulkInvite(file, dryRun)
+      const result = dryRun
+        ? await managementApi.bulkInvite(file, true)
+        : await passkeyApi.runProtectedAction('ChangeAdminAccount', '00000000-0000-0000-0000-000000000000', (confirmation) => managementApi.bulkInvite(file, false, confirmation))
       const results = (result.results || []).map((row) => ({
         ...row,
         message: row.message ? userFacingErrorMessage(new Error(row.message)) : row.message,
@@ -66,7 +70,7 @@ function BulkInviteDialog({ onClose, onComplete }) {
   return <div className="invite-dialog-backdrop bulk-invite-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose() }}>
     <section ref={dialogRef} tabIndex={-1} className="bulk-invite-dialog" role="dialog" aria-modal="true" aria-labelledby="bulk-invite-title">
       <header className="bulk-invite-header">
-        <div><h2 id="bulk-invite-title">Invite many people at once</h2><p>Upload a CSV with full name, company email, department and role. Use department and role names from the organisation. We check every row before anything is sent.</p></div>
+        <div><h2 id="bulk-invite-title">Invite many people at once</h2><p>Upload a CSV with full name, company email, department and role. Use names from the organisation. We check every row before anything is sent.{scope !== 'superadmin' ? ' HR can invite ordinary staff roles; the API checks every row and blocks restricted access roles.' : ''}</p></div>
         <button type="button" className="invite-close bulk-close" aria-label="Close bulk upload" disabled={busy} onClick={onClose}><Icon name="close" size={21} /></button>
       </header>
 
@@ -79,7 +83,7 @@ function BulkInviteDialog({ onClose, onComplete }) {
 
       {file && <div className="bulk-selected-file"><span className="bulk-file-icon"><Icon name="list" size={22} /></span><span><b>{file.name}</b><small>{(file.size / 1024).toFixed(1)} KB · Ready to check</small></span><button type="button" aria-label="Remove selected file" onClick={() => { setFile(null); setRows([]); setChecked(false); setDone(false) }}>×</button></div>}
 
-      {error && <p className="invite-error bulk-error" role="alert">{error}</p>}
+      <InlineErrorPopup message={error} onClose={() => setError('')} />
 
       {rows.length > 0 && <div className="bulk-results">
         <div className="bulk-results-summary"><b>{errors.length ? `${errors.length} row${errors.length === 1 ? '' : 's'} need attention` : done ? `Invited ${rows.filter((row) => row.outcome === 'Invited').length} people` : checked ? `${accepted} ${accepted === 1 ? 'person is' : 'people are'} ready` : 'Check the results'}</b><span>{errors.length ? 'No invitations were created. Fix the CSV and check it again.' : done ? 'Invitation processing finished.' : checked ? 'No invitations have been sent yet.' : ''}</span></div>

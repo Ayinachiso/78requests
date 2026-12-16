@@ -1,0 +1,20 @@
+.request-refunds-panel { display:grid;gap:15px;min-width:0; }
+.request-refunds-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:12px; }
+.request-refunds-heading h2 { margin:3px 0 0;color:var(--ink);font:700 17px/1.3 Sora,Inter,sans-serif;letter-spacing:-.03em; }
+.request-refunds-heading p { margin:6px 0 0;color:var(--muted);font:400 12px/1.5 Inter,sans-serif; }
+.request-refunds-kicker { color:var(--teal);font:650 9px Inter,sans-serif;letter-spacing:.09em;text-transform:uppercase; }
+.request-refunds-muted { margin:0;color:var(--muted);font:400 12px/1.5 Inter,sans-serif; }
+.request-refunds-list { display:grid;gap:8px; }
+.request-refund-item { display:grid;gap:8px;padding:13px;border:1px solid var(--line-soft);border-radius:16px;background:var(--surface-muted); }
+.request-refund-item-top { display:flex;align-items:center;justify-content:space-between;gap:10px; }
+.request-refund-item-top>b { font:700 15px Sora,Inter,sans-serif; }
+.request-refund-item>p { margin:0;color:var(--muted);font:400 12px/1.5 Inter,sans-serif; }
+.request-refund-item>small { color:var(--muted);font:400 10px/1.45 Inter,sans-serif; }
+.request-refund-item>.procurement-button { justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis; }
+.request-refund-form { display:grid;gap:11px;padding:15px;border:1px solid color-mix(in srgb,var(--teal) 25%,var(--line-soft));border-radius:18px;background:color-mix(in srgb,var(--mint-soft) 45%,var(--surface)); }
+.request-refund-form h3 { margin:0;font:700 13px Sora,Inter,sans-serif; }
+.request-refund-file { display:grid;gap:7px;padding:12px;border:1px dashed var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:600 11px Inter,sans-serif; }
+.request-refund-file input { max-width:100%;font:400 11px Inter,sans-serif; }
+.request-refund-file small { color:var(--muted);font:400 10px Inter,sans-serif; }
+.request-refund-file>b { overflow-wrap:anywhere;color:var(--teal);font:600 10px Inter,sans-serif; }
+@media(max-width:560px) { .request-refunds-heading { align-items:center; } .request-refund-form { padding:12px; } }

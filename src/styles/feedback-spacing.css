@@ -1,0 +1,12 @@
+/* Keep supporting copy visually separate from the action that precedes it. */
+button + p,
+button + small,
+button + [role="note"] {
+  margin-block-start: 12px !important;
+}
+
+/* Card actions also need a clear pause after the heading copy above them. */
+.dashboard-card > .rw-section-heading + button,
+.dashboard-card > .rw-panel-heading + button {
+  margin-block-start: 12px;
+}

@@ -140,6 +140,19 @@
 .sa-policy-copy { min-width: 0; }
 .sa-policy-copy b { display: block; font-size: 13px; line-height: 1.35; }
 .sa-policy-copy p { margin: 3px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.sa-approval-role-list { display: grid; }
+.sa-approval-role { padding: 13px 0; border-top: 1px solid var(--line-soft); }
+.sa-approval-role-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sa-approval-role-heading > div { min-width: 0; display: grid; gap: 3px; }
+.sa-approval-role-heading b { font-size: 12px; line-height: 1.4; }
+.sa-approval-role-heading small { color: var(--muted); font-size: 10px; }
+.sa-approval-role-heading > span, .sa-approval-role-fixed { padding: 5px 9px; border-radius: 999px; background: var(--mint-soft); color: var(--teal); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.sa-approval-role-options { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px 15px; margin-top: 11px; }
+.sa-approval-role-options label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 10px; }
+.sa-approval-role-options .sa-switch { transform: scale(.82); transform-origin: right center; }
+.sa-approval-role-fixed { display: inline-flex; margin-top: 9px; }
+.sa-approval-role-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 11px; }
+.sa-approval-role-actions button { min-height: 34px !important; font-size: 10px !important; }
 .sa-setting-editor { min-width: 55px; display: grid; justify-items: end; gap: 10px; }
 .sa-switch { position: relative; width: 48px; height: 27px; flex: 0 0 auto; padding: 3px; border: 0; border-radius: 999px; background: var(--surface-muted); cursor: pointer; }
 .sa-switch > span { position: absolute; top: 3px; left: 3px; width: 21px; height: 21px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 4px rgba(0,0,0,.22); transition: transform 160ms ease; }
@@ -195,6 +208,7 @@
 @media (max-width: 420px) {
   .settings-superadmin .dashboard-page-title { font-size: 28px !important; }
   .sa-policy-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .sa-approval-role-options { grid-template-columns: minmax(0,1fr); }
   .sa-rule-row { grid-template-columns: minmax(0, 1fr) 32px; }
   .sa-rule-row .settings-item-kind { display: none; }
   .sa-settings-nav-item { padding: 10px; }

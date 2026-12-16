@@ -1,0 +1,18 @@
+.employee-attachment-control { display: grid; justify-items: start; gap: 10px; }
+.employee-attachment-selected { width: 100%; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.employee-attachment-image-button { width: 118px; height: 88px; flex: 0 0 auto; position: relative; overflow: hidden; padding: 0; border: 0; border-radius: 12px; background: var(--surface-muted); cursor: zoom-in; }
+.employee-attachment-image-button img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.employee-attachment-image-button span { position: absolute; inset: auto 0 0; padding: 5px 4px; background: rgb(16 24 22 / 72%); color: white; font: 600 10px/1.25 Inter,sans-serif; opacity: 0; transition: opacity 140ms ease; }
+.employee-attachment-image-button:hover span, .employee-attachment-image-button:focus-visible span { opacity: 1; }
+.employee-attachment-file-icon { width: 42px; height: 48px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 11px; background: var(--mint-soft); color: var(--teal); font-size: 20px; }
+.employee-attachment-file-details { min-width: 0; flex: 1; display: grid; gap: 4px; color: var(--muted); font: 400 11px/1.4 Inter,sans-serif; }
+.employee-attachment-file-details strong { overflow: hidden; color: var(--ink); font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.employee-attachment-remove { flex: 0 0 auto; padding: 7px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: 600 11px Inter,sans-serif; cursor: pointer; }
+.employee-attachment-remove:hover { background: var(--mint-soft); }
+.employee-attachment-image-button:focus-visible, .employee-attachment-remove:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .employee-attachment-image-button span { transition: none; } }
+@media (max-width: 420px) {
+  .employee-attachment-selected { gap: 8px; padding: 8px; }
+  .employee-attachment-image-button { width: 88px; height: 72px; }
+  .employee-attachment-remove { padding-inline: 8px; }
+}

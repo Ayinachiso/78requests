@@ -17,6 +17,10 @@ function withQuery(path, values = {}) {
 export const auditApi = {
   // Pass the selected category to the server so paging and filtering stay consistent.
   list: (filters = {}) => apiRequest(withQuery('/api/audit-logs', filters)),
+  detail: (id) => apiRequest(`/api/audit-logs/${encodeURIComponent(id)}`),
+  requestTrail: (requestId, filters = {}) => apiRequest(withQuery(`/api/audit-logs/requests/${encodeURIComponent(requestId)}`, filters)),
+  userActivity: (userId, filters = {}) => apiRequest(withQuery(`/api/audit-logs/users/${encodeURIComponent(userId)}`, filters)),
+  superAdminActivity: (filters = {}) => apiRequest(withQuery('/api/audit-logs/super-admin-activity', filters)),
   listActions: () => apiRequest('/api/audit-logs/actions'),
   listCategories: () => apiRequest('/api/audit-logs/categories'),
   listGroups: () => apiRequest('/api/audit-logs/groups'),

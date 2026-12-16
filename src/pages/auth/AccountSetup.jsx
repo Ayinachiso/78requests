@@ -2,15 +2,10 @@ import { useState } from 'react'
 import { setPassword } from '../../services/authApi.js'
 import { Brand } from '../../components/Brand.jsx'
 import PasswordEye from '../../components/PasswordEye.jsx'
-
-const passwordRules = [
-  { label: 'At least 12 characters', test: (value) => value.length >= 12 },
-  { label: 'No more than 128 characters', test: (value) => value.length > 0 && value.length <= 128 },
-  { label: 'An upper and a lower case letter', test: (value) => /[a-z]/.test(value) && /[A-Z]/.test(value) },
-  { label: 'A number and a symbol', test: (value) => /\d/.test(value) && /[^A-Za-z0-9]/.test(value) },
-]
+import { usePasswordPolicy } from '../../components/usePasswordPolicy.js'
 
 function AccountSetup({ account, onComplete }) {
+  const { policy, rules: passwordRules } = usePasswordPolicy()
   const [password, setPasswordValue] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -57,6 +52,7 @@ function AccountSetup({ account, onComplete }) {
                 id="new-password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
+                maxLength={policy.maxLength}
                 value={password}
                 onChange={(event) => setPasswordValue(event.target.value)}
                 disabled={busy}
@@ -71,6 +67,7 @@ function AccountSetup({ account, onComplete }) {
                 id="confirm-password"
                 type={showConfirm ? 'text' : 'password'}
                 autoComplete="new-password"
+                maxLength={policy.maxLength}
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 disabled={busy}
@@ -79,7 +76,7 @@ function AccountSetup({ account, onComplete }) {
             </div>
 
             <ul className="password-rules">
-              {passwordRules.filter((rule) => rule.label !== 'No more than 128 characters').map((rule) => {
+              {passwordRules.map((rule) => {
                 const passed = rule.test(password)
                 return <li className={passed ? 'rule-passed' : ''} key={rule.label}><span aria-hidden="true">{passed ? '✓' : ''}</span>{rule.label}</li>
               })}

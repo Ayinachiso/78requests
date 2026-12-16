@@ -29,23 +29,23 @@ export const passkeyApi = {
     if (!credential) throw new Error('Passkey setup was cancelled.')
     return apiRequest('/api/passkeys/registration', { method: 'POST', body: { challengeId: started.challengeId, credential: credential.toJSON(), name } })
   },
-  async confirm(action, targetId) {
+  async confirm(action, targetId, settingKey) {
     requireWebAuthn()
-    const started = await apiRequest('/api/passkeys/confirmation/options', { method: 'POST', body: { action, targetId } })
+    const started = await apiRequest('/api/passkeys/confirmation/options', { method: 'POST', body: { action, ...(settingKey ? { settingKey } : { targetId }) } })
     const credential = await requestPasskeyCredential(() => navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(started.options) }))
     if (!credential) throw new Error('Passkey confirmation was cancelled.')
     const finished = await apiRequest('/api/passkeys/confirmation', { method: 'POST', body: { challengeId: started.challengeId, credential: credential.toJSON() } })
     return finished.confirmation || finished.challengeId
   },
-  async runProtectedAction(action, targetId, run, required = false) {
+  async runProtectedAction(action, targetId, run, required = false, settingKey) {
     if (required) {
-      const confirmation = await this.confirm(action, targetId)
+      const confirmation = await this.confirm(action, targetId, settingKey)
       return run(confirmation)
     }
     try { return await run() }
     catch (error) {
       if (error?.code !== 'PasskeyConfirmationRequired') throw error
-      const confirmation = await this.confirm(action, targetId)
+      const confirmation = await this.confirm(action, targetId, settingKey)
       return run(confirmation)
     }
   },

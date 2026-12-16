@@ -1,6 +1,9 @@
+import { useRef, useState } from 'react'
 import Panel from '../../components/Panel.jsx'
+import { Button, Modal } from '../../components/ProcurementUI.jsx'
 import { useActionDialog } from '../../components/useActionDialog.jsx'
 import { useDialogAccessibility } from '../../components/useDialogAccessibility.js'
+import InlineErrorPopup from '../../components/InlineErrorPopup.jsx'
 
 function localDateInputValue(date = new Date()) {
   const year = date.getFullYear()
@@ -11,6 +14,10 @@ function localDateInputValue(date = new Date()) {
 
 function DelegationTab({ users, delegations, delegationForm, setDelegationForm, createDelegation, endDelegation, busyId, loading, delegationError, setDelegationError }) {
   const { confirm, dialog } = useActionDialog()
+  const [now] = useState(() => Date.now())
+  const [showBacklogNotice, setShowBacklogNotice] = useState(false)
+  const formRef = useRef(null)
+  const continueAfterNotice = useRef(false)
 
   function openDelegationForm() {
     setDelegationError('')
@@ -37,12 +44,30 @@ function DelegationTab({ users, delegations, delegationForm, setDelegationForm, 
     if (confirmed) await endDelegation(item)
   }
 
+  function interceptDelegationSubmit(event) {
+    if (!continueAfterNotice.current) {
+      event.preventDefault()
+      setShowBacklogNotice(true)
+      return
+    }
+    continueAfterNotice.current = false
+    createDelegation(event)
+  }
+
+  function confirmDelegationNotice() {
+    setShowBacklogNotice(false)
+    continueAfterNotice.current = true
+    formRef.current?.requestSubmit()
+  }
+
   return <div className="rw-delegation-page">
     {dialog}
+    {showBacklogNotice && <Modal title="A note about existing requests" onClose={() => setShowBacklogNotice(false)} footer={<><Button variant="secondary" onClick={() => setShowBacklogNotice(false)}>Cancel</Button><Button onClick={confirmDelegationNotice}>Continue</Button></>}>
+      <p>Requests already waiting for approval will stay with their current approver. This delegation applies to new requests that arrive during the dates you selected.</p>
+    </Modal>}
     <Panel className="rw-panel rw-delegation-history">
       <div className="rw-section-heading"><div><h2>Delegation records</h2><p>Current and past cover arrangements.</p></div></div>
       {loading ? <p className="rw-empty" role="status">Loading delegation records…</p> : delegations.length ? <div className="rw-delegation-records">{delegations.map((item) => {
-        const now = Date.now()
         const startsAt = new Date(item.startsAt).getTime()
         const endsAt = new Date(item.endsAt).getTime()
         const ended = Boolean(item.revokedAt) || item.status === 'Ended' || endsAt <= now
@@ -68,16 +93,16 @@ function DelegationTab({ users, delegations, delegationForm, setDelegationForm, 
           <button type="button" className="rw-department-drawer-close" aria-label="Close new delegation" onClick={closeDelegationForm}>×</button>
         </header>
         <p id="rw-delegation-drawer-description" className="rw-delegation-drawer-description">While the approver is away, the delegate gets their requests instead.</p>
-        <form className="rw-delegation-form rw-delegation-drawer-form" onSubmit={createDelegation}>
+        <form ref={formRef} className="rw-delegation-form rw-delegation-drawer-form" onSubmit={interceptDelegationSubmit}>
           <label className="rw-field-label">Approver who is away<select autoFocus name="fromUserId" required value={delegationForm.fromUserId || ''} onChange={(event) => {
             const fromUserId = event.target.value
             setDelegationForm((current) => ({ ...current, fromUserId, toUserId: current.toUserId === fromUserId ? '' : current.toUserId }))
             setDelegationError('')
-          }}><option value="">Choose a person</option>{users.filter((user) => user.position).map((user) => <option key={user.id} value={user.id}>{user.fullName} · {user.position}</option>)}</select></label>
+          }}><option value="">Choose a person</option>{users.filter((user) => user.role).map((user) => <option key={user.id} value={user.id}>{user.fullName} · {user.role}</option>)}</select></label>
           <label className="rw-field-label">Delegate<select name="toUserId" required value={delegationForm.toUserId || ''} onChange={(event) => {
             setDelegationForm((current) => ({ ...current, toUserId: event.target.value }))
             setDelegationError('')
-          }}><option value="">Choose a person</option>{users.filter((user) => user.id !== delegationForm.fromUserId).map((user) => <option key={user.id} value={user.id}>{user.fullName} · {user.position || user.department}</option>)}</select></label>
+          }}><option value="">Choose a person</option>{users.filter((user) => user.id !== delegationForm.fromUserId).map((user) => <option key={user.id} value={user.id}>{user.fullName} · {user.role || user.department}</option>)}</select></label>
           <div className="rw-delegation-date-grid">
             <label className="rw-field-label">From<input name="startsOn" type="date" required value={delegationForm.startsOn || ''} onChange={(event) => {
               const startsOn = event.target.value
@@ -90,7 +115,7 @@ function DelegationTab({ users, delegations, delegationForm, setDelegationForm, 
             }} /></label>
           </div>
           <label className="rw-field-label rw-delegation-reason">Reason<input name="reason" required minLength={3} maxLength={500} placeholder="e.g. Annual leave" onChange={() => setDelegationError('')} /></label>
-          {delegationError && <p className="rw-delegation-form-error" role="alert">{delegationError}</p>}
+          <InlineErrorPopup message={delegationError} onClose={() => setDelegationError('')} />
           <div className="rw-delegation-form-actions"><button type="submit" className="rw-primary rw-save-delegation" disabled={busyId === 'delegation:new'}>{busyId === 'delegation:new' ? 'Saving…' : 'Save delegation'}</button></div>
         </form>
       </aside>

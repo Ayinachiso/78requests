@@ -2,15 +2,19 @@ import { useEffect, useMemo, useState } from "react";
 import { managementApi } from "../../services/managementApi.js";
 import { useDialogAccessibility } from "../../components/useDialogAccessibility.js";
 import { apiItems } from "../../services/useApiResource.js";
-import { isSuperAdminRole, managedRolesFrom } from "../../utils/managedRoles.js";
+import { isPeopleOperationsDepartment, isSuperAdminRole, isLikelyAdminRoleName } from "../../utils/managedRoles.js";
+import { passkeyApi } from "../../services/passkeyApi.js";
 import Icon from "../../components/Icon.jsx";
+import InlineErrorPopup from "../../components/InlineErrorPopup.jsx";
 import "../../styles/invitation-dialogs.css";
 
 const emptyInvite = { fullName: "", email: "", departmentId: "", roleId: "" };
 const staffEmailPattern =
   /^[a-z]+(-[a-z]+)*\.[a-z]+(-[a-z]+)*[0-9]*@bank78\.co$/i;
+const normalizedName = (value) => String(value || "").trim().toLowerCase();
+const isPeopleOnboardingRole = (value) => /^(team\s*lead|head\s*of\s*department)$/i.test(String(value || "").trim());
 
-function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
+function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete, scope = "superadmin", initialValues = null }) {
   const [step, setStep] = useState("details");
   const [invite, setInvite] = useState(emptyInvite);
   const [departments, setDepartments] = useState([]);
@@ -24,11 +28,28 @@ function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([managementApi.listDepartments(), managementApi.listRoles()])
+    Promise.all([managementApi.listDepartments(), managementApi.listRoleOptions()])
       .then(([departmentResult, roleResult]) => {
         if (!active) return;
-        setDepartments(apiItems(departmentResult));
-        setRoles(managedRolesFrom(roleResult));
+        const departmentRows = apiItems(departmentResult);
+        const roleRows = apiItems(roleResult);
+        setDepartments(departmentRows);
+        setRoles(roleRows);
+        if (initialValues) {
+          const initialDepartment = departmentRows.find((department) => {
+            const name = normalizedName(department.name);
+            const requestedName = normalizedName(initialValues.departmentName);
+            return name === requestedName || (isPeopleOperationsDepartment(name) && isPeopleOperationsDepartment(requestedName));
+          });
+          const initialRole = roleRows.find((role) =>
+            normalizedName(role.name || role.title) === normalizedName(initialValues.roleName),
+          );
+          setInvite((current) => ({
+            ...current,
+            departmentId: current.departmentId || initialDepartment?.id || "",
+            roleId: current.roleId || initialRole?.id || "",
+          }));
+        }
       })
       .catch((requestError) => {
         if (active)
@@ -42,7 +63,7 @@ function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialValues]);
 
   const assignedRole = roles.find(
     (role) => String(role.id) === String(invite.roleId),
@@ -51,7 +72,12 @@ function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
     departments.find(
       (department) => String(department.id) === String(invite.departmentId),
     )?.name || "";
-  const roleSummary = assignedRole?.name || "";
+  const roleSummary = assignedRole?.name || "Employee";
+  const selectedPeopleOperations = isPeopleOperationsDepartment(departmentName);
+  const selectedOnboardingRole = selectedPeopleOperations && isPeopleOnboardingRole(roleSummary);
+  const selectableDepartments = scope === "superadmin"
+    ? departments
+    : departments.filter((department) => !isPeopleOperationsDepartment(department.name));
   const initials = useMemo(
     () =>
       invite.fullName
@@ -65,10 +91,21 @@ function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
     [invite.fullName],
   );
   const hasStarted = Boolean(invite.fullName.trim() || invite.email.trim());
-  const selectableRoles = roles.filter((role) => !isSuperAdminRole(role));
+  const selectableRoles = roles.filter((role) => !isSuperAdminRole(role) && !/compliance|auditor|hr\s*officer/i.test(role.name || "") && (scope === "superadmin" || !isLikelyAdminRoleName(role.name)));
 
-  const update = (key) => (event) =>
-    setInvite((current) => ({ ...current, [key]: event.target.value }));
+  const update = (key) => (event) => {
+    const value = event.target.value;
+    setInvite((current) => {
+      if (key !== "fullName") return { ...current, [key]: value };
+      const parts = value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const generatedEmail = parts.length >= 2
+        ? `${parts[0].replace(/[^a-z0-9-]/g, "")}.${parts.at(-1).replace(/[^a-z0-9-]/g, "")}@bank78.co`
+        : "";
+      const previousGenerated = current.fullName.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const wasAutoFilled = !current.email || (previousGenerated.length >= 2 && current.email === `${previousGenerated[0]}.${previousGenerated.at(-1)}@bank78.co`);
+      return { ...current, fullName: value, email: wasAutoFilled ? generatedEmail : current.email };
+    });
+  };
 
   function continueToReview(event) {
     event.preventDefault();
@@ -78,18 +115,15 @@ function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
       return;
     }
     if (!staffEmailPattern.test(invite.email.trim())) {
-      setError("Use a unique staff email such as name@bank78.co.");
+      setError("Use a unique staff email in the firstname.lastname@bank78.co format.");
       return;
     }
-    if (!invite.departmentId) {
+    if (!invite.departmentId || !selectableDepartments.some((department) => String(department.id) === String(invite.departmentId))) {
       setError("Choose a department before continuing.");
       return;
     }
-    if (
-      !invite.roleId ||
-      !selectableRoles.some((role) => String(role.id) === String(invite.roleId))
-    ) {
-      setError("Choose a role.");
+    if (invite.roleId && !selectableRoles.some((role) => String(role.id) === String(invite.roleId))) {
+      setError("Choose an available role.");
       return;
     }
     setStep("review");
@@ -100,15 +134,13 @@ function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
     setError("");
     setBusy(true);
     try {
-      const result = await managementApi.createUser({
+      const body = {
         fullName: invite.fullName.trim(),
         email: invite.email.trim().toLowerCase(),
         departmentId: invite.departmentId,
-        roleId:
-          assignedRole?.name?.trim().toLowerCase() === "employee"
-            ? null
-            : invite.roleId,
-      });
+        roleId: !invite.roleId || assignedRole?.name?.trim().toLowerCase() === "employee" ? null : invite.roleId,
+      };
+      const result = await passkeyApi.runProtectedAction("ChangeAdminAccount", "00000000-0000-0000-0000-000000000000", (confirmation) => managementApi.createUser(body, confirmation));
       onComplete?.(result);
     } catch (requestError) {
       setError(requestError.message || "Could not send the invitation.");
@@ -134,7 +166,7 @@ function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
         aria-labelledby="invite-team-title"
       >
         <header className="invite-dialog-header">
-          <h2 id="invite-team-title">Invite team member</h2>
+          <h2 id="invite-team-title">{initialValues?.title || "Invite team member"}</h2>
           <div className="invite-header-actions">
             <button
               type="button"
@@ -192,7 +224,7 @@ function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
             Loading departments and roles…
           </p>
         ) : step === "details" ? (
-          <form className="invite-form" onSubmit={continueToReview}>
+          <form noValidate className="invite-form" onSubmit={continueToReview}>
             <label className="invite-field">
               Full name
               <input
@@ -210,7 +242,7 @@ function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
               <input
                 required
                 type="email"
-                placeholder="name@bank78.co"
+                placeholder="firstname.lastname@bank78.co"
                 value={invite.email}
                 onChange={update("email")}
               />
@@ -224,7 +256,7 @@ function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
                   onChange={update("departmentId")}
                 >
                   <option value="">Choose department</option>
-                  {departments.map((department) => (
+                  {selectableDepartments.map((department) => (
                     <option key={department.id} value={department.id}>
                       {department.name}
                     </option>
@@ -234,28 +266,27 @@ function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
               <label className="invite-field">
                 Role
                 <select
-                  required
                   value={invite.roleId}
                   onChange={update("roleId")}
                 >
-                  <option value="">Choose role</option>
-                  {roles.map((role) => (
-                    <option key={role.id} value={isSuperAdminRole(role) ? "" : role.id} disabled={isSuperAdminRole(role)}>
-                      {isSuperAdminRole(role) ? `${role.name} (managed through handover)` : role.name}
-                    </option>
+                  <option value="">Employee</option>
+                  {selectableRoles.filter((role) => role.name?.toLowerCase() !== "employee").map((role) => (
+                    <option key={role.id} value={role.id}>{role.name}{selectedPeopleOperations && isPeopleOnboardingRole(role.name) ? " · onboarding role" : ""}</option>
                   ))}
                 </select>
               </label>
             </div>
-            {error && (
-              <p className="invite-error" role="alert">
-                {error}
-              </p>
-            )}
+            {selectedPeopleOperations && <div className={`invite-access-note${selectedOnboardingRole ? " is-enabled" : ""}`} role="status">
+              <span className="invite-access-note-mark" aria-hidden="true">{selectedOnboardingRole ? "✓" : "i"}</span>
+              <span><b>{selectedOnboardingRole ? "Onboarding access through the approval ladder" : "People Operations access"}</b><small>{selectedOnboardingRole
+                ? `${roleSummary} receives onboarding access when it sits above Employee on the People Operations approval ladder. Access is available after the account becomes active.`
+                : "Assign Team Lead or Head of Department and keep that role above Employee on the People Operations approval ladder to provide onboarding access."}</small></span>
+            </div>}
+            <InlineErrorPopup message={error} onClose={() => setError("")} />
             <button
               type="submit"
               className="invite-primary"
-              disabled={!departments.length || !selectableRoles.length}
+              disabled={!selectableDepartments.length || !selectableRoles.length}
             >
               Continue
             </button>
@@ -284,11 +315,11 @@ function InviteTeamMemberDialog({ onClose, onBulkUpload, onComplete }) {
                 <dd>{roleSummary}</dd>
               </div>
             </dl>
-            {error && (
-              <p className="invite-error" role="alert">
-                {error}
-              </p>
-            )}
+            {selectedOnboardingRole && <div className="invite-access-note is-enabled" role="status">
+              <span className="invite-access-note-mark" aria-hidden="true">✓</span>
+              <span><b>Onboarding access through the approval ladder</b><small>{roleSummary} receives access when it sits above Employee on the People Operations approval ladder. Access is available after the account becomes active.</small></span>
+            </div>}
+            <InlineErrorPopup message={error} onClose={() => setError("")} />
             <div className="invite-review-actions">
               <button
                 type="button"

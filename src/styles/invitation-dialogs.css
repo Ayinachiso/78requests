@@ -157,6 +157,33 @@
 .invite-error { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--error-bg); color: var(--error-text); font-size: 12px; line-height: 1.45; }
 .invite-form > .invite-primary { width: 100%; min-height: 46px; margin-top: auto; padding: 0 18px; }
 
+.invite-access-note {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 12px 13px;
+  border: 1px solid color-mix(in srgb, var(--mint) 58%, var(--line));
+  border-radius: 16px;
+  background: var(--mint-soft);
+  color: var(--ink);
+}
+.invite-access-note-mark {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--mint);
+  color: var(--teal, #163b36);
+  font-size: 13px;
+  font-weight: 750;
+}
+.invite-access-note > span:last-child { display: grid; gap: 3px; }
+.invite-access-note b { font-size: 11px; }
+.invite-access-note small { color: var(--muted); font-size: 10px; line-height: 1.45; }
+.invite-access-note.is-enabled { background: color-mix(in srgb, var(--mint-soft) 82%, var(--surface)); }
+
 .invite-review-intro { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
 .invite-summary { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .invite-summary > div { min-width: 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); }

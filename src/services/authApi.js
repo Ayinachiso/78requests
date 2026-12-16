@@ -65,6 +65,11 @@ export async function resetPassword({ userId, token, newPassword }) {
   return apiRequest(endpoints.resetPassword, { method: 'POST', auth: false, body: { userId, token, newPassword } })
 }
 
+/** The password policy configured by the API; public so setup screens can show it before sign-in. */
+export async function getPasswordRules() {
+  return apiRequest('/api/auth/password-rules', { auth: false })
+}
+
 export async function getSession() {
   if (!getAccessToken()) return null
   try {
@@ -82,8 +87,11 @@ export async function signOut() {
   clearAccessToken()
 }
 
-export async function beginTwoStepSetup() {
-  return apiRequest('/api/auth/2fa/setup', { method: 'POST' })
+export async function beginTwoStepSetup(options = {}) {
+  return apiRequest('/api/auth/2fa/setup', { method: 'POST', body: options?.currentCode ? { currentCode: options.currentCode } : undefined })
+}
+export async function getTwoStepStatus() {
+  return apiRequest('/api/auth/2fa')
 }
 export async function verifyTwoStepSetup({ code }) {
   return apiRequest('/api/auth/2fa/confirm', { method: 'POST', body: { code } })

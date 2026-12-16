@@ -4,8 +4,11 @@ import Icon from '../../components/Icon.jsx'
 import '../../styles/permissions-matrix-preview.css'
 
 const permissionNames = {
-  submit_request: 'Submit requests',
-  view_own_requests: 'View own requests',
+  finance_access: 'Finance dashboard and payments',
+  hr_access: 'People, invitations and account access',
+  full_audit: 'Compliance audit access',
+  submit_request: 'Make a request',
+  view_own_requests: 'Requests page · view my requests',
   upload_receipts: 'Upload receipts',
   report_refund: 'Report refunds',
   view_assigned_requests: 'View assigned requests',
@@ -15,7 +18,6 @@ const permissionNames = {
   process_payments: 'Pay from Bank78',
   reconcile_receipts: 'Reconcile & refunds',
   confirm_refunds: 'Confirm refunds',
-  process_purchases: 'Manage purchase orders',
   read_all_records: 'View all requests',
   view_audit_logs: 'View audit log',
   manage_users: 'Manage people',
@@ -28,6 +30,35 @@ const permissionNames = {
   confirm_budget: 'Confirm budget',
   fulfil_requests: 'Fulfil requests',
   fulfill_requests: 'Fulfil requests',
+}
+
+const permissionDescriptions = {
+  finance_access: 'This lets the person open the Finance area and work on the payment tasks their role allows them to handle.',
+  view_finance_dashboard: 'This lets the person see the Finance dashboard and review payment work waiting for attention.',
+  process_payments: 'This lets the person record a payment for a request that has been approved and is ready to be paid.',
+  reconcile_receipts: 'This lets the person check a submitted receipt against the payment and record whether the amounts match.',
+  confirm_refunds: 'This lets the person confirm that money owed back to the organisation has been returned.',
+  hr_access: 'This lets the person open the People area to manage staff accounts and invitations, according to their other permissions.',
+  manage_users: 'This lets the person view and update staff account details, including the access those accounts have.',
+  onboard_users: 'This lets the person invite new team members to join the organisation.',
+  full_audit: 'This lets the person open the Compliance area and review the compliance information available there.',
+  submit_request: 'This lets the person create a request for something they need and send it into the approval process.',
+  view_own_requests: 'This lets the person see requests they submitted and check the current status and progress of each one.',
+  upload_receipts: 'This lets the person attach a receipt to a request after a payment has been made.',
+  report_refund: 'This lets the person tell Finance that some or all of the money from a request needs to be returned.',
+  view_assigned_requests: 'This lets the person see requests that have reached their approval stage and are waiting for them to act.',
+  approve_requests: 'This lets the person approve a request, reject it, or return it to the requester with a question or an explanation of what needs to change.',
+  final_approval: 'This lets the person give the final approval on a request. The system asks them to confirm this action with Face ID or another registered passkey.',
+  read_all_records: 'This lets the person view requests across the organisation, including requests they did not submit and that are not assigned to them.',
+  view_audit_logs: 'This lets the person read the record of important actions, decisions, and changes to people’s access.',
+  assign_roles: 'This lets the person choose or change the role assigned to a team member.',
+  configure_workflow: 'This lets the person set up the approval stages and rules that new requests will follow.',
+  manage_settings: 'This lets the person change organisation-wide settings, such as account, display, and security rules.',
+  manage_roles: 'This lets the person create, update, or remove roles and choose which actions each role is allowed to perform.',
+  manage_departments: 'This lets the person create and update departments and manage which department team members belong to.',
+  confirm_budget: 'This lets the person confirm that a request fits within the budget available for it.',
+  fulfil_requests: 'This lets the person handle the purchasing or delivery steps for a request after it has been approved.',
+  fulfill_requests: 'This lets the person handle the purchasing or delivery steps for a request after it has been approved.',
 }
 
 function permissionCode(permission) {
@@ -81,6 +112,9 @@ function PermissionsMatrixPreview({
   onCreateRole,
   onDeleteRole,
   loading,
+  departmentPicker,
+  departmentSelected,
+  canConfigureElevatedPermissions = false,
 }) {
   const [createRoleOpen, setCreateRoleOpen] = useState(false)
   const codesFor = (role) => roleEdits[role.id] ?? rolePermissionCodes(role)
@@ -124,7 +158,8 @@ function PermissionsMatrixPreview({
   const renderPermissionInput = (role, permission, mobile = false) => {
     const code = permissionCode(permission)
     const checked = codesFor(role).includes(code)
-    const locked = isFixedRole(role) || (permission.superAdminOnly && !isFixedRole(role))
+    const isSuperAdminConfigurable = canConfigureElevatedPermissions && ['finance_access', 'hr_access'].includes(code)
+    const locked = isFixedRole(role) || Boolean(permission.itOnly) || (permission.superAdminOnly && !isFixedRole(role) && !isSuperAdminConfigurable)
     return <PermissionInput
       key={code}
       role={role}
@@ -153,12 +188,10 @@ function PermissionsMatrixPreview({
         <div>
           <h2>Who can do what</h2>
         </div>
-        <div className="pm-heading-actions">
-          <span className="pm-hint">Tap a box to change</span>
-        </div>
+        <div className="pm-heading-actions">{departmentPicker}</div>
       </div>
 
-      {loading ? <p className="pm-message" role="status">Loading roles and permissions…</p> : !roles.length || !permissions.length
+      {!departmentSelected ? <p className="pm-message">Choose a department to view its roles and permissions.</p> : loading ? <p className="pm-message" role="status">Loading roles and permissions…</p> : !roles.length || !permissions.length
         ? <p className="pm-message">Roles and permissions are not available. Check the API connection and try again.</p>
         : <>
           <div className="pm-desktop-table-wrap" role="region" aria-label="Role permission matrix" tabIndex={0}>
@@ -167,7 +200,7 @@ function PermissionsMatrixPreview({
               <tbody>{roles.map((role) => {
                 return <tr key={role.id}>
                   <th scope="row" className="pm-role-column">
-                    <div className="pm-role-title-row"><span className="pm-role-name">{role.name}</span>{renderDeleteRoleButton(role)}</div>
+                    <div className="pm-role-title-row"><div className="pm-role-heading-copy"><span className="pm-role-name">{role.name}</span>{role.isAdminRole && <span className="pm-admin-badge">Admin</span>}</div>{renderDeleteRoleButton(role)}</div>
                     {renderRoleActions(role)}
                   </th>
                   {permissions.map((permission) => renderPermissionInput(role, permission))}
@@ -178,7 +211,7 @@ function PermissionsMatrixPreview({
 
           <div className="pm-mobile-roles">
             {roles.map((role) => <section className="pm-mobile-role" key={role.id}>
-              <div className="pm-mobile-role-heading"><div className="pm-mobile-role-title"><div><h3>{role.name}</h3>{role.description && <p>{role.description}</p>}</div>{renderDeleteRoleButton(role)}</div><span className="pm-count">{codesFor(role).length} allowed</span></div>
+              <div className="pm-mobile-role-heading"><div className="pm-mobile-role-title"><div><h3>{role.name} {role.isAdminRole && <span className="pm-admin-badge">Admin</span>}</h3>{role.description && <p>{role.description}</p>}</div>{renderDeleteRoleButton(role)}</div><span className="pm-count">{codesFor(role).length} allowed</span></div>
               {isFixedRole(role) && <p className="pm-fixed-note">The Super Admin role is fixed by the backend.</p>}
               <div className="pm-mobile-permissions">{permissions.map((permission) => renderPermissionInput(role, permission, true))}</div>
               {renderRoleActions(role)}
@@ -203,7 +236,7 @@ function PermissionsMatrixPreview({
           <label className="pm-field">Description (optional)<input name="description" maxLength={300} placeholder="What is this role for?" /></label>
           <fieldset className="pm-permission-picker">
             <legend>What can this role do?</legend>
-            {permissions.filter((permission) => !permission.superAdminOnly).map((permission) => {
+            {permissions.filter((permission) => (!permission.superAdminOnly || (canConfigureElevatedPermissions && ['finance_access', 'hr_access'].includes(permissionCode(permission)))) && !permission.itOnly).map((permission) => {
               const code = permissionCode(permission)
               const selected = newRolePermissions.includes(code)
               return <label className={`pm-permission-chip${selected ? ' is-selected' : ''}`} key={code}>
@@ -221,19 +254,19 @@ function PermissionsMatrixPreview({
           </div>
         </form>
       </section>}
-      <p className="pm-footnote">The Super Admin role and Super Admin-only permissions are locked.</p>
+          <p className="pm-footnote">The Super Admin role, IT-managed permissions and Super Admin-only access switches are locked.</p>
     </Panel>
 
     <Panel className="pm-panel pm-platform-permissions">
-      <div className="pm-platform-heading"><h2>Permissions on the platform</h2><p>Every permission a role can be given. These come from the system, so they can’t be added here.</p></div>
+      <div className="pm-platform-heading"><h2>Permissions on the platform</h2><p>Open a permission to see what it lets someone do. The list of permissions is set by the system.</p></div>
       <div className="pm-platform-permission-list">
         {permissions.map((permission) => {
           const code = permissionCode(permission)
           const grantedTo = roles.filter((role) => codesFor(role).includes(code)).map((role) => role.name)
-          return <div className="pm-platform-permission" key={code}>
-            <b>{permissionLabel(permission)}</b>
-            <small>{grantedTo.length ? `Given to: ${grantedTo.join(', ')}` : 'Not given to any role yet'}</small>
-          </div>
+          return <details className="pm-platform-permission" key={code}>
+            <summary><span><b>{permissionLabel(permission)}</b><small>{grantedTo.length ? `Available to ${grantedTo.join(', ')}` : 'Not assigned to a role yet'}</small></span><i aria-hidden="true" /></summary>
+            <p>{permissionDescriptions[code] || permission.description || 'This permission gives access to the related feature or action in the workspace.'}</p>
+          </details>
         })}
       </div>
     </Panel>

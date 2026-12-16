@@ -2,6 +2,7 @@ import PageHeader from '../../components/PageHeader.jsx'
 import Panel from '../../components/Panel.jsx'
 import { dashboardStyles as styles } from '../../styles/dashboardStyles.js'
 import SuperAdminSettingsWorkspace from './SuperAdminSettingsWorkspace.jsx'
+import FeedbackToast from '../../components/FeedbackToast.jsx'
 import '../../styles/settings.css'
 
 const groupDescriptions = {
@@ -18,12 +19,11 @@ const groupDescriptions = {
 
 function SettingsWorkspace(props) {
   const {
-    scope, settings, invitation, reasonByKey, loading, error, notice, handover,
-    activePeople, handoverTarget, handoverReason, passkeys, passkeyPassword,
-    passkeyName, pendingChanges, busyKey, onSetInvitation, onSetHandoverTarget,
-    onSetHandoverReason, onSetPasskeyPassword, onSetPasskeyName, onSettingValue,
-    onSettingReason, onSaveSetting, onSaveInvitation, onStartHandover,
-    onDecideHandover, onRegisterPasskey, onRemovePasskey, onDecidePendingChange,
+    scope, settings, invitation, reasonByKey, loading, error, notice, onDismissError, onDismissNotice,
+    passkeys, passkeyPassword, passkeyName, pendingChanges, busyKey, onSetInvitation,
+    onSetPasskeyPassword, onSetPasskeyName, onSettingValue, onSettingReason,
+    onSaveSetting, onSaveInvitation, onRegisterPasskey, onRemovePasskey,
+    onDecidePendingChange,
   } = props
   if (scope === 'superadmin') return <SuperAdminSettingsWorkspace {...props} />
 
@@ -38,41 +38,19 @@ function SettingsWorkspace(props) {
     <PageHeader title="Settings" description="Manage invitations, account security, and the rules used across the workspace." />
 
     <nav className="settings-jumpbar" aria-label="Settings sections">
-      <a href="#settings-handover">Role handover</a>
       <a href="#settings-invitations">Invitations</a>
       <a href="#settings-passkeys">Your passkeys</a>
       <a href="#settings-review">Changes to review{pendingChanges.length > 0 ? <span>{pendingChanges.length}</span> : null}</a>
       <a href="#settings-workspace">Workspace rules</a>
     </nav>
 
-    {error && <p className="settings-feedback settings-error" role="alert">{error}</p>}
-    {notice && <p className="settings-feedback settings-success" role="status">{notice}</p>}
+    <FeedbackToast message={error} type="error" onClose={onDismissError} />
+    <FeedbackToast message={notice} type="success" onClose={onDismissNotice} />
 
     {loading && <Panel><p role="status" className="settings-empty">Loading settings...</p></Panel>}
 
     {!loading && <>
       <div className="settings-primary-grid">
-        <Panel className="settings-panel" style={{ marginBottom: 0 }}>
-          <section id="settings-handover" className="settings-section-anchor">
-            <div className="settings-section-heading">
-              <div><span className="settings-kicker">Access and ownership</span><h2>Super Admin handover</h2><p>Move the Super Admin role through a request another Admin approves.</p></div>
-              <span className="settings-icon-badge" aria-hidden="true">↗</span>
-            </div>
-            {handover ? <div className="settings-request-card">
-              <p><b>{handover.fromName}</b> requested to hand over the role to <b>{handover.toName}</b>.</p>
-              <p className="settings-muted">Expires {new Date(handover.expiresAt).toLocaleString()}</p>
-              {handover.reason && <p className="settings-reason-note">Reason: {handover.reason}</p>}
-              {scope === 'admin'
-                ? <div className="settings-actions"><button type="button" disabled={busyKey === 'handover'} onClick={() => onDecideHandover('approve')} style={styles.button}>Approve handover</button><button type="button" disabled={busyKey === 'handover'} onClick={() => onDecideHandover('reject')} style={styles.secondaryButton}>Reject</button></div>
-                : <button type="button" disabled={busyKey === 'handover'} onClick={() => onDecideHandover('cancel')} style={styles.secondaryButton}>Cancel request</button>}
-            </div> : scope === 'superadmin' ? <form className="settings-form-grid" onSubmit={onStartHandover}>
-              <label className="settings-field">New Super Admin<select required value={handoverTarget} onChange={(event) => onSetHandoverTarget(event.target.value)} style={styles.input}><option value="">Choose an active person</option>{activePeople.map((person) => <option key={person.id} value={person.id}>{person.fullName}</option>)}</select></label>
-              <label className="settings-field">Reason<input required minLength={3} maxLength={500} value={handoverReason} onChange={(event) => onSetHandoverReason(event.target.value)} placeholder="Why are you handing over?" style={styles.input} /></label>
-              <button type="submit" disabled={busyKey === 'handover'} style={styles.button}>{busyKey === 'handover' ? 'Sending...' : 'Request handover'}</button>
-            </form> : <p className="settings-empty">No handover is waiting for approval.</p>}
-          </section>
-        </Panel>
-
         {invitation && <Panel className="settings-panel" style={{ marginBottom: 0 }}>
           <section id="settings-invitations" className="settings-section-anchor">
             <div className="settings-section-heading">

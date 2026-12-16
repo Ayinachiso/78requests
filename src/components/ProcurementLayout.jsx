@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import Icon from './Icon.jsx'
 import Avatar from './Avatar.jsx'
 import { Button } from './ProcurementUI.jsx'
-import { roleLabels, roleNavigation } from '../data/productNavigation.js'
+import { canAccessDashboardPage, roleLabels, roleNavigation } from '../data/productNavigation.js'
+import AccessibilityPanel from './AccessibilityPanel.jsx'
 import { tokens } from '../styles/tokens.js'
 import { responsiveDashboardCss } from '../styles/dashboardStyles.js'
-import AccessibilityPanel from './AccessibilityPanel.jsx'
+import FeedbackToast from './FeedbackToast.jsx'
 import AccountProfileMenu from './AccountProfileMenu.jsx'
 import brandMark from '../assets/icons/78-requests-mark-black.svg'
 import { workflowApi } from '../services/workflowApi.js'
@@ -39,6 +40,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .workspace-nav { display:grid; gap:5px; }
 .workspace-nav button { min-height:48px; display:flex; align-items:center; gap:14px; width:100%; padding:0 16px; border:0; border-radius:999px; background:transparent; color:inherit; text-align:left; font:600 15px Inter,sans-serif; cursor:pointer; }
   .workspace-nav button[aria-current=page] { background:var(--nav-active); color:var(--mint); font-weight:650; }
+  .workspace-sidebar[data-collapsed=true]:not(:hover) .workspace-nav button[data-nav-item=flagged] { position:relative; }
+  .workspace-sidebar[data-collapsed=true]:not(:hover) .workspace-nav button[data-nav-item=flagged] .workspace-nav-badge { position:absolute;top:3px;right:4px;min-width:17px;height:17px;display:grid!important;place-items:center;padding:0 3px!important;border-radius:999px;background:var(--mint)!important;color:#163b36!important;font-size:9px!important;z-index:2; }
   .workspace-mobile-nav { display:none; }
   .workspace-sidebar[data-collapsed=true] { width:76px; padding-inline:10px; }
   .workspace-sidebar[data-collapsed=true] .workspace-brand { width:100%; justify-content:center !important; }
@@ -119,7 +122,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .workspace-page-title { font-family:Sora,sans-serif; }
 .workspace-grid-four { grid-template-columns:repeat(4,minmax(0,1fr)) !important; }
 .workspace-grid-two { grid-template-columns:minmax(0,1.25fr) minmax(270px,.8fr) !important; }
-@media(max-width:900px) { .workspace-sidebar { display:none; } .workspace-main,.workspace-sidebar[data-collapsed=true] + .workspace-main { margin-left:0; } .workspace-header { min-height:64px; padding:0 20px; } .workspace-mobile-brand { display:inline !important; } .workspace-content { padding:24px 20px 106px; } .workspace-grid-two { grid-template-columns:1fr !important; } .workspace-grid-four { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } .workspace-mobile-nav { position:fixed; inset:auto 0 0; z-index:20; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; padding:7px max(7px,env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(7px,env(safe-area-inset-left)); border-top:1px solid var(--line); background:var(--surface); } .workspace-mobile-nav button { min-width:0; display:grid; justify-items:center; align-content:center; gap:4px; min-height:48px; padding:4px 2px; border:0; border-radius:12px; background:transparent; color:var(--muted); font:500 9px Inter,sans-serif; cursor:pointer; } .workspace-mobile-nav button[aria-current=page] { background:var(--mint-soft); color:var(--ink); font-weight:700; } .workspace-app[data-role=superadmin] .workspace-header { width:100%; margin-left:0; min-height:72px; padding:0 22px; } .workspace-app[data-role=superadmin] .workspace-content { padding:22px 22px 106px; } .workspace-app[data-role=superadmin] .workspace-grid-two { grid-template-columns:1fr !important; } }
+@media(max-width:900px) { .workspace-sidebar { display:none; } .workspace-main,.workspace-sidebar[data-collapsed=true] + .workspace-main { margin-left:0; } .workspace-header { min-height:64px; padding:0 20px; } .workspace-mobile-brand { display:inline !important; } .workspace-content { padding:24px 20px 106px; } .workspace-grid-two { grid-template-columns:1fr !important; } .workspace-grid-four { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } .workspace-mobile-nav { position:fixed; inset:auto 0 0; z-index:20; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; padding:7px max(7px,env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(7px,env(safe-area-inset-left)); border-top:1px solid var(--line); background:var(--surface); } .workspace-mobile-nav button { position:relative;min-width:0; display:grid; justify-items:center; align-content:center; gap:4px; min-height:48px; padding:4px 2px; border:0; border-radius:12px; background:transparent; color:var(--muted); font:500 9px Inter,sans-serif; cursor:pointer; } .workspace-mobile-nav button[aria-current=page] { background:var(--mint-soft); color:var(--ink); font-weight:700; } .workspace-app[data-role=superadmin] .workspace-header { width:100%; margin-left:0; min-height:72px; padding:0 22px; } .workspace-app[data-role=superadmin] .workspace-content { padding:22px 22px 106px; } .workspace-app[data-role=superadmin] .workspace-grid-two { grid-template-columns:1fr !important; } }
 @media(max-width:560px) { .workspace-content { padding:20px 14px 104px; } .workspace-header { padding:0 14px; } .workspace-hide-small { display:none !important; } .workspace-grid-four { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:8px !important; } .workspace-grid-four section { padding:14px !important; } .workspace-grid-two section[style*="grid-column"] { grid-column:auto !important; } .procurement-page-title { flex-direction:column; align-items:stretch !important; } .procurement-page-actions { width:100%; } .procurement-page-actions button { flex:1; } .workspace-app[data-role=superadmin] .workspace-header { min-height:66px; padding:0 14px; } .workspace-app[data-role=superadmin] .workspace-content { padding:18px 14px 102px; } .workspace-app[data-role=superadmin] .workspace-grid-four { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } .workspace-app[data-role=superadmin] .workspace-grid-four > section > button { grid-template-columns:34px minmax(0,1fr) auto; column-gap:6px; } .workspace-app[data-role=superadmin] .workspace-grid-four > section > button > span:first-child { width:34px !important; height:34px !important; } .workspace-app[data-role=superadmin] .workspace-grid-four > section > button > span:nth-child(2) { min-width:0; font-size:9px; line-height:1.2; } .workspace-app[data-role=superadmin] .workspace-grid-four > section > button > strong { font-size:18px !important; } }
 @media(max-width:900px) { .workspace-mobile-brand { display:inline-flex !important; } }
 @media(max-width:900px) { .workspace-app[data-role=superadmin] .workspace-main { margin-left:0 !important; } .workspace-app[data-role=superadmin] .workspace-header > div:first-child > span.workspace-mobile-brand:not(.workspace-header-brand) { display:inline-flex !important; } }
@@ -185,7 +188,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .approver-quote-row b { margin-left:auto; }
 .approver-justification { padding:13px;border:1px solid var(--line);border-radius:15px; }
 .approver-justification>span { color:var(--muted);font-size:11px; }
+.approver-justification>small { display:block;margin-top:7px;color:var(--muted);font-size:10px;line-height:1.45; }
 .approver-justification p { margin:6px 0 0;font-size:12px;line-height:1.5; }
+.approver-review-error { margin:10px 0 14px!important; }
 .approver-route { margin:24px 0 160px; }
 .approver-route h3 { margin:0 0 12px;font-size:13px; }
 .approver-route>div { display:flex;align-items:center;gap:10px;min-height:50px; }
@@ -193,6 +198,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .approver-route i.is-current { background:#171717;color:var(--mint); }
 .approver-route span { display:grid;gap:3px;font-size:12px; }
 .approver-route small { color:var(--muted);font-size:10px; }
+.approver-file-download { margin-left:auto;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:600 11px Inter,sans-serif;cursor:pointer; }
+.approver-file-download:hover { background:var(--mint-soft); }
 .approver-decision-area { position:sticky;bottom:-28px;margin:0 -26px -28px;padding:14px 26px 20px;background:linear-gradient(180deg,transparent,var(--surface-muted) 15%); }
 .employee-drawer-backdrop { position:fixed;inset:0;z-index:40;display:flex;justify-content:flex-end;background:rgba(20,22,20,.42);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px); }
 .employee-request-drawer { width:min(520px,100%);height:100%;overflow-y:auto;padding:24px 26px 28px;background:var(--surface-muted);color:var(--ink);box-shadow:-14px 0 40px rgba(0,0,0,.12); }
@@ -549,17 +556,45 @@ const [theme, setTheme] = useState(() => { try { return window.localStorage.getI
   const employeeNotificationsOpen = employeeNotificationsRole === role
   const [notifications, setNotifications] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
+  const [findingFlaggedCount, setFindingFlaggedCount] = useState(0)
   const [notificationError, setNotificationError] = useState('')
   const [notificationBusy, setNotificationBusy] = useState(false)
   const userPermissions = Array.isArray(currentUser?.permissions) ? currentUser.permissions : []
-  const canApprove = userPermissions.includes('approve_requests')
-  const roleItems = roleNavigation[role] || roleNavigation.superadmin
-  // Approval navigation follows the permission returned by the API, not position title alone.
-  const navigation = canApprove && !roleItems.some((item) => item.id === 'approvals')
-    ? [...roleItems.slice(0, 1), { id: 'approvals', label: 'Approvals', icon: 'check' }, ...roleItems.slice(1)]
-    : roleItems
+  const permissionSet = new Set(userPermissions)
+  const canOpenApprovals = canAccessDashboardPage(role, 'approvals', userPermissions, currentUser?.canApprove)
+  const roleItems = (roleNavigation[role] || roleNavigation.superadmin)
+    .filter((item) => {
+      if (role !== 'admin') return true
+      if (item.id === 'my-requests') return permissionSet.has('view_own_requests')
+      if (item.id === 'make-request') return permissionSet.has('submit_request') && !permissionSet.has('view_own_requests')
+      if (item.id === 'users') return permissionSet.has('hr_access')
+      if (item.id === 'workflow') return permissionSet.has('manage_roles') || permissionSet.has('configure_workflow')
+      if (item.id === 'settings') return permissionSet.has('manage_settings')
+      return true
+    })
+    .filter((item) => canAccessDashboardPage(role, item.id, userPermissions, currentUser?.canApprove))
+    .map((item) => role === 'superadmin' && item.id === 'flagged' && findingFlaggedCount > 0 ? { ...item, badge: String(findingFlaggedCount) } : item)
+  // A person's role selects the home view; permissions add the work areas they can access.
+  const additions = [
+    ...(canOpenApprovals ? [{ id: 'approvals', label: 'Approvals', icon: 'check' }] : []),
+    ...(permissionSet.has('submit_request') && !permissionSet.has('view_own_requests') && role !== 'superadmin' ? [{ id: 'make-request', label: 'Make a request', icon: 'plus' }] : []),
+    ...(permissionSet.has('finance_access') && role === 'superadmin' ? [{ id: 'finance', label: 'Finance', icon: 'send' }] : []),
+    ...(permissionSet.has('finance_access') && role !== 'finance' && role !== 'superadmin' ? [{ id: 'payments', label: 'Payments', icon: 'send', routeRole: 'finance' }, { id: 'breakdown', label: 'Breakdown', icon: 'audit', routeRole: 'finance' }] : []),
+    ...(permissionSet.has('read_all_records') && role !== 'superadmin' ? [{ id: 'all-requests', label: 'All requests', icon: 'list' }] : []),
+    ...(permissionSet.has('hr_access') && role !== 'admin' && role !== 'superadmin' ? [{ id: 'users', label: 'People', icon: 'users' }] : []),
+    ...((permissionSet.has('manage_roles') || permissionSet.has('configure_workflow')) && role !== 'superadmin' ? [{ id: 'workflow', label: 'Roles & workflow', icon: 'roles' }] : []),
+    ...(permissionSet.has('view_audit_logs') && role !== 'compliance' && role !== 'superadmin' ? [{ id: 'audit', label: 'Audit log', icon: 'list' }] : []),
+    ...(permissionSet.has('manage_settings') && role !== 'superadmin' ? [{ id: 'settings', label: 'Settings', icon: 'settings' }] : []),
+  ]
+  const navigation = [...roleItems]
+  additions.forEach((item) => { if (!navigation.some((existing) => existing.id === item.id)) navigation.push(item) })
+  const accessibleNavigation = navigation.filter((item) => canAccessDashboardPage(item.routeRole || role, item.id, userPermissions, currentUser?.canApprove))
+  if (role === 'superadmin') {
+    const order = ['overview', 'approvals', 'requests', 'finance', 'flagged', 'users', 'roles', 'audit', 'settings']
+    accessibleNavigation.sort((left, right) => order.indexOf(left.id) - order.indexOf(right.id))
+  }
   const profile = currentUser?.fullName || currentUser?.name || currentUser?.email || ''
-const routeLabels = { 'make-request':'Make a request','request-detail':'Request details',receipt:'Receipt',approvals:'Approvals','review-request':'Review request','my-requests':'My requests','pay-out':'Pay out','after-payment':'After payment',breakdown:'Payment breakdown','own-requests':'Own requests' }
+const routeLabels = { 'make-request':'Make a request','request-detail':'Request details',receipt:'Receipt',approvals:'Approvals','review-request':'Review request','my-requests':'My requests','all-requests':'All requests','pay-out':'Pay out','after-payment':'After payment',breakdown:'Payment breakdown','finance-payments':'Payments','finance-breakdown':'Payment breakdown','finance-detail':'Finance details','own-requests':'Own requests',flagged:'Flagged to me',handover:'Super Admin handover','account-security':'Sign-in security','compliance-red-flags':'Red flags','compliance-reviews':'Scheduled reviews','compliance-findings':'Findings','compliance-holds':'Payment holds' }
 
   useEffect(() => {
 try { window.localStorage.setItem('78requests-theme', theme) } catch { /* Keep the selected mode for this session. */ }
@@ -568,12 +603,24 @@ try { window.localStorage.setItem('78requests-theme', theme) } catch { /* Keep t
     return () => { delete document.body.dataset.theme }
   }, [theme])
   useEffect(() => {
-    if (!isApiConfigured()) { setNotifications([]); setUnreadCount(0); return undefined }
+    if (!isApiConfigured()) { setNotifications([]); setUnreadCount(0); setFindingFlaggedCount(0); return undefined }
     let active = true
     const load = async () => {
-      const [itemsResult, countResult] = await Promise.allSettled([
+      const loadFlaggedCount = async () => {
+        const pageSize = 100
+        const first = await workflowApi.notifications({ page: 1, pageSize })
+        const items = apiItems(first)
+        const totalCount = Number(first?.totalCount ?? first?.total ?? first?.pagination?.totalCount)
+        const pageCount = Number.isFinite(totalCount) ? Math.ceil(totalCount / pageSize) : 1
+        const pages = Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) => index + 2)
+        const later = await Promise.all(pages.map((page) => workflowApi.notifications({ page, pageSize })))
+        const all = [...items, ...later.flatMap(apiItems)]
+        return all.filter((item) => item?.type === 'FindingFlagged' && !item.isRead).length
+      }
+      const [itemsResult, countResult, findingCountResult] = await Promise.allSettled([
         workflowApi.notifications({ page: 1, pageSize: 5 }),
         workflowApi.unreadCount(),
+        role === 'superadmin' ? loadFlaggedCount() : Promise.resolve(0),
       ])
       if (!active) return
       const errors = []
@@ -581,6 +628,8 @@ try { window.localStorage.setItem('78requests-theme', theme) } catch { /* Keep t
       else errors.push(itemsResult.reason?.message || 'Could not load notifications.')
       if (countResult.status === 'fulfilled') setUnreadCount(Number(countResult.value?.count) || 0)
       else errors.push(countResult.reason?.message || 'Could not load the unread count.')
+      if (findingCountResult.status === 'fulfilled') setFindingFlaggedCount(Number(findingCountResult.value) || 0)
+      else errors.push(findingCountResult.reason?.message || 'Could not load new escalations.')
       setNotificationError(errors.join(' '))
     }
     load()
@@ -607,6 +656,7 @@ try { window.localStorage.setItem('78requests-theme', theme) } catch { /* Keep t
       await workflowApi.markAllNotificationsRead()
       setNotifications((items) => items.map((item) => ({ ...item, isRead: true })))
       setUnreadCount(0)
+      if (role === 'superadmin') setFindingFlaggedCount(0)
       setNotificationError('')
       window.dispatchEvent(new Event('78requests:notifications-updated'))
     } catch (error) { setNotificationError(error.message || 'Could not update notifications.') }
@@ -615,14 +665,14 @@ try { window.localStorage.setItem('78requests-theme', theme) } catch { /* Keep t
 
   const openNotification = async (item) => {
     if (!item.isRead && item.id) {
-      try { await workflowApi.markNotificationRead(item.id); setUnreadCount((count) => Math.max(0, count - 1)); setNotifications((rows) => rows.map((row) => row.id === item.id ? { ...row, isRead: true } : row)); window.dispatchEvent(new Event('78requests:notifications-updated')) }
+      try { await workflowApi.markNotificationRead(item.id); setUnreadCount((count) => Math.max(0, count - 1)); if (role === 'superadmin' && item.type === 'FindingFlagged') setFindingFlaggedCount((count) => Math.max(0, count - 1)); setNotifications((rows) => rows.map((row) => row.id === item.id ? { ...row, isRead: true } : row)); window.dispatchEvent(new Event('78requests:notifications-updated')) }
       catch (error) { setNotificationError(error.message || 'Could not update this notification.') }
     }
     if (item.requestId) {
       onSelectRequest?.({ id: item.requestId, requestId: item.requestId })
       if (role === 'finance') onSelectPayment?.({ id: item.requestId, requestId: item.requestId, referenceNo: item.referenceNo, title: item.requestTitle })
     }
-    if (role === 'superadmin' && !item.requestId) {
+    if (role === 'superadmin' && !item.requestId && item.type !== 'FindingFlagged') {
       setEmployeeNotificationsRole('')
       return
     }
@@ -631,10 +681,10 @@ try { window.localStorage.setItem('78requests-theme', theme) } catch { /* Keep t
     setEmployeeNotificationsRole('')
   }
 function navButton(item, mobile = false) {
-    const active = activePage === item.id
+    const active = activePage === item.id || (item.id === 'compliance' && ['compliance-red-flags', 'compliance-reviews', 'compliance-findings', 'compliance-holds'].includes(activePage))
     const mobileLabel = item.label === 'My requests' ? 'Requests' : item.label === 'Make a request' ? 'New request' : item.label
-return <button key= {item.id} type="button" aria-current={active ? 'page' : undefined} aria-label={item.label} title={(collapsed || role === 'superadmin') && !mobile ? item.label : undefined} onClick={() => onNavigate(role, item.id)}>
-<Icon name= {item.icon} size={mobile ? 18 : 19} /><span className="workspace-nav-label" style={{ overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' }}>{mobile ? mobileLabel : item.label}</span>{!mobile && item.badge && <span className="workspace-nav-badge" style={{ marginLeft:'auto',padding:'3px 8px',borderRadius:99,background:'rgba(178,241,231,.18)',color:tokens.mint,fontSize:10 }}>{item.badge}</span>}
+return <button key= {item.id} type="button" data-nav-item={item.id} aria-current={active ? 'page' : undefined} aria-label={role === 'superadmin' && item.id === 'flagged' && item.badge ? `${item.label}, ${item.badge} new` : item.label} title={(collapsed || role === 'superadmin') && !mobile ? item.label : undefined} onClick={() => onNavigate(item.routeRole || role, item.id)}>
+<Icon name= {item.icon} size={mobile ? 18 : 19} /><span className="workspace-nav-label" style={{ overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' }}>{mobile ? mobileLabel : item.label}</span>{item.badge && <span className="workspace-nav-badge" style={mobile ? { position:'absolute',top:2,right:'23%',minWidth:15,height:15,display:'grid',placeItems:'center',padding:'0 3px',borderRadius:99,background:'var(--mint)',color:'#163b36',fontSize:8,fontWeight:700 } : { marginLeft:'auto',padding:'3px 8px',borderRadius:99,background:'rgba(178,241,231,.18)',color:tokens.mint,fontSize:10 }}>{item.badge}</span>}
     </button>
   }
 
@@ -643,8 +693,8 @@ return <button key= {item.id} type="button" aria-current={active ? 'page' : unde
 <a href="#main-content" style= {{ position:'absolute',left:-9999,top:8,zIndex:100,padding:10,background:'#fff',color:'#141414' }}>Skip to content</a>
     <aside className="workspace-sidebar" data-collapsed={collapsed}>
       <div className="workspace-brand" style={{ justifyContent:collapsed?'center':'flex-start' }}><img className="workspace-brand-logo" src={brandMark} alt="" aria-hidden="true"/><span className="workspace-brand-label">Requests</span></div>
-      <nav className="workspace-nav" aria-label={`${roleLabels[role]} navigation`}>{navigation.map((item) => navButton(item))}</nav>
-<div style= {{ marginTop:'auto',padding:collapsed?7:12,borderRadius:16,background:'rgba(255,255,255,.09)',display:'flex',alignItems:'center',justifyContent:collapsed?'center':'flex-start',gap:10 }}><Avatar name={profile} size={36} color={tokens.mint}/><div className="workspace-profile-copy" style={{minWidth:0}}><b style={{display:'block',fontSize:11}}>{profile}</b><span style={{fontSize:10,color:'#c5c6c2'}}>{roleLabels[role]}</span></div></div>
+      <nav className="workspace-nav" aria-label={`${roleLabels[role]} navigation`}>{accessibleNavigation.map((item) => navButton(item))}</nav>
+<div style= {{ marginTop:'auto',padding:collapsed?7:12,borderRadius:16,background:'rgba(255,255,255,.09)',display:'flex',alignItems:'center',justifyContent:collapsed?'center':'flex-start',gap:10 }}><Avatar name={profile} size={36} color={tokens.mint}/><div className="workspace-profile-copy" style={{minWidth:0}}><b style={{display:'block',fontSize:11,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{profile}</b><span style={{display:'block',fontSize:10,color:'#c5c6c2',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{currentUser?.email || ''}</span></div></div>
     </aside>
     <div className="workspace-main">
       <header className="workspace-header">
@@ -653,14 +703,14 @@ return <button key= {item.id} type="button" aria-current={active ? 'page' : unde
           {/* Quick-tour control is paused with the tour. Restore it when the guide is ready. */}
 <button type="button" aria-label= {`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title="Change colour mode" onClick={()=>setTheme(theme==='light'?'dark':'light')} style={{width:38,height:38,display:'grid',placeItems:'center',border:`1px solid var(--line)`,borderRadius:12,background:'var(--surface)',color:'var(--ink)',cursor:'pointer'}}><Icon name={theme==='light'?'moon':'sun'} size={18}/></button>
  <button type="button" aria-label="Notifications" aria-expanded={employeeNotificationsOpen} title="Notifications" onClick={()=>setEmployeeNotificationsRole((current)=>current===role?'':role)} style={{position:'relative',width:40,height:40,display:'grid',placeItems:'center',border:0,borderRadius:'50%',background:'transparent',color:'var(--ink)',cursor:'pointer'}}><Icon name="bell" size={18}/>{unreadCount>0&&<span style={{position:'absolute',top:-1,right:-1,minWidth:18,height:18,padding:'0 4px',display:'grid',placeItems:'center',borderRadius:99,background:'#171717',color:'#fff',fontSize:10,fontWeight:700}}>{unreadCount}</span>}</button>
-<AccountProfileMenu currentUser={currentUser} role={role} onLogout={onOpenAuth} onCurrentUserUpdated={onCurrentUserUpdated} onPasswordChanged={onPasswordChanged} onNotify={onNotify} />
+<AccountProfileMenu currentUser={currentUser} role={role} onNavigate={onNavigate} onLogout={onOpenAuth} onCurrentUserUpdated={onCurrentUserUpdated} onPasswordChanged={onPasswordChanged} onNotify={onNotify} />
         </div>
       </header>
-      {employeeNotificationsOpen&&<section className="employee-notification-popover" aria-label="Notifications"><div className="employee-notification-heading"><b>Notifications</b><span style={{ display:'flex', alignItems:'center', gap:4 }}><button type="button" disabled={notificationBusy||unreadCount===0} onClick={markAllRead}>{notificationBusy?'Saving…':'Mark all read'}</button><button type="button" aria-label="Close notifications" title="Close" onClick={()=>setEmployeeNotificationsRole('')} style={{ width:32, height:32, display:'grid', placeItems:'center', border:0, borderRadius:'50%', background:'transparent', color:'var(--ink)', fontSize:20, cursor:'pointer' }}>×</button></span></div>{notificationError&&<p role="alert" style={{padding:'8px 12px',color:'var(--error-text)',fontSize:12}}>{notificationError}</p>}{notifications.map((item)=><button type="button" key={item.id} className="employee-notification-item" onClick={()=>openNotification(item)}><span aria-hidden="true"><Icon name="bell" size={14}/></span><span><b>{item.title || item.message || 'Notification'}</b><small>{dateTime(item.createdAt)}</small></span></button>)}{!notifications.length&&!notificationError&&<p className="finance-empty-state">No notifications yet.</p>}{role !== 'superadmin'&&<Button variant="secondary" style={{width:'100%',marginTop:8}} onClick={()=>{setEmployeeNotificationsRole('');onNavigate(role,'updates')}}>See all notifications</Button>}</section>}
+      {employeeNotificationsOpen&&<><FeedbackToast message={notificationError} type="error" onClose={() => setNotificationError('')} /><section className="employee-notification-popover" aria-label="Notifications"><div className="employee-notification-heading"><b>Notifications</b><span style={{ display:'flex', alignItems:'center', gap:4 }}><button type="button" disabled={notificationBusy||unreadCount===0} onClick={markAllRead}>{notificationBusy?'Saving…':'Mark all read'}</button><button type="button" aria-label="Close notifications" title="Close" onClick={()=>setEmployeeNotificationsRole('')} style={{ width:32, height:32, display:'grid', placeItems:'center', border:0, borderRadius:'50%', background:'transparent', color:'var(--ink)', fontSize:20, cursor:'pointer' }}>×</button></span></div>{notifications.slice(0,5).map((item)=><button type="button" key={item.id} className="employee-notification-item" onClick={()=>openNotification(item)}><span aria-hidden="true"><Icon name="bell" size={14}/></span><span><b>{item.title || item.message || 'Notification'}</b><small>{dateTime(item.createdAt)}</small></span></button>)}{!notifications.length&&!notificationError&&<p className="finance-empty-state">No notifications yet.</p>}{role !== 'superadmin'&&<Button variant="secondary" style={{width:'100%',marginTop:8}} onClick={()=>{setEmployeeNotificationsRole('');onNavigate(role,'updates')}}>See all notifications</Button>}</section></>}
 <main id="main-content" className="workspace-content">{children}</main>
     </div>
     <AccessibilityPanel theme={theme} setTheme={setTheme} />
-<nav className="workspace-mobile-nav" aria-label="Main navigation" style= {{gridTemplateColumns:`repeat(${navigation.length},minmax(0,1fr))`}}>{navigation.map((item)=>navButton(item,true))}</nav>
+<nav className="workspace-mobile-nav" aria-label="Main navigation" style= {{gridTemplateColumns:`repeat(${Math.min(accessibleNavigation.length,5)},minmax(64px,1fr))`,gridAutoFlow:'column',gridAutoColumns:'minmax(64px,1fr)',overflowX:accessibleNavigation.length>5?'auto':'hidden'}}>{accessibleNavigation.map((item)=>navButton(item,true))}</nav>
   </div>
 }
 

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { roleLabels } from '../data/productNavigation.js'
 import { changeCurrentPassword } from '../services/authApi.js'
 import { profilePictureApi } from '../services/profilePictureApi.js'
+import { managementApi } from '../services/managementApi.js'
 import { userFacingErrorMessage } from '../services/apiClient.js'
 import '../styles/account-profile-menu.css'
 
@@ -27,7 +28,7 @@ function ProfileAvatar({ name, email, role, src, size = 48, onAddPicture }) {
   </span>
 }
 
-function AccountProfileMenu({ currentUser, role, onLogout, onCurrentUserUpdated, onPasswordChanged, onNotify }) {
+function AccountProfileMenu({ currentUser, role, onNavigate, onLogout, onCurrentUserUpdated, onPasswordChanged, onNotify }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [photoOpen, setPhotoOpen] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
@@ -43,6 +44,9 @@ function AccountProfileMenu({ currentUser, role, onLogout, onCurrentUserUpdated,
   const [passwordBusy, setPasswordBusy] = useState(false)
   const [passwordError, setPasswordError] = useState('')
   const [passwordServerRules, setPasswordServerRules] = useState([])
+  const [availability, setAvailability] = useState(null)
+  const [availabilityBusy, setAvailabilityBusy] = useState(false)
+  const [availabilityError, setAvailabilityError] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -95,6 +99,17 @@ function AccountProfileMenu({ currentUser, role, onLogout, onCurrentUserUpdated,
       document.removeEventListener('pointerdown', closeOnOutside)
       document.removeEventListener('keydown', closeOnEscape)
     }
+  }, [menuOpen])
+
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    let active = true
+    managementApi.getMyAvailability().then((result) => {
+      if (active) { setAvailability(result || {}); setAvailabilityError('') }
+    }).catch((error) => {
+      if (active) setAvailabilityError(userFacingErrorMessage(error, 'Availability could not be loaded.'))
+    })
+    return () => { active = false }
   }, [menuOpen])
 
   useEffect(() => {
@@ -257,6 +272,23 @@ function AccountProfileMenu({ currentUser, role, onLogout, onCurrentUserUpdated,
     }
   }
 
+  const outOfOffice = Boolean(availability?.isOutOfOffice || availability?.isUnavailable || availability?.availability === 'Unavailable' || availability?.status === 'Unavailable' || availability?.isAvailable === false)
+  async function toggleOutOfOffice() {
+    if (availabilityBusy) return
+    setAvailabilityBusy(true)
+    setAvailabilityError('')
+    try {
+      const updated = outOfOffice
+        ? await managementApi.clearMyAvailability()
+        : await managementApi.updateMyAvailability({ isAvailable: false })
+      const next = updated || (outOfOffice ? { isAvailable: true, availability: 'Available' } : { isAvailable: false, availability: 'Unavailable' })
+      setAvailability(next)
+      onCurrentUserUpdated?.({ ...currentUser, ...next })
+    } catch (error) {
+      setAvailabilityError(userFacingErrorMessage(error, 'Your availability could not be updated.'))
+    } finally { setAvailabilityBusy(false) }
+  }
+
   const dialogOpen = photoOpen || passwordOpen
   const accept = allowedTypes.join(',') || 'image/*'
   const requirements = passwordRules.map(([label, check]) => ({ label, met: check(newPassword) }))
@@ -282,8 +314,11 @@ function AccountProfileMenu({ currentUser, role, onLogout, onCurrentUserUpdated,
         {email && <p>{email}</p>}
       </div>
       <nav className="account-profile-actions" aria-label="Account actions">
+        <button type="button" className="account-availability-control" aria-pressed={outOfOffice} onClick={toggleOutOfOffice} disabled={!availability || availabilityBusy}><span><b>Out of office</b><small>{availabilityBusy ? 'Saving…' : outOfOffice ? 'On · delegated cover can apply' : 'Off · mark yourself away'}</small></span><i aria-hidden="true" className={outOfOffice ? 'is-on' : ''} /></button>
+        {availabilityError && <p className="account-availability-error" role="status">{availabilityError}</p>}
         <button type="button" onClick={openPhotoDialog}>Profile picture</button>
         <button type="button" onClick={openPasswordDialog}>Change password</button>
+        <button type="button" onClick={() => { setMenuOpen(false); onNavigate?.(role, 'account-security') }}>Sign-in security</button>
         <button type="button" onClick={() => { setMenuOpen(false); onLogout?.() }}>Log out</button>
       </nav>
     </section>}
